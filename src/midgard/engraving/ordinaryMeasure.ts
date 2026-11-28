@@ -251,15 +251,17 @@ function voiceHasInlineTrebleClef(spec: SerializableVoiceSpec): boolean {
 }
 
 /**
- * Short down-stem on a low bass entrance (VF: setStemLength(16).setStemDirection(-1)).
- * Applies when the voice was authored with stem 'up' (high continuation) but opens low.
+ * Short down-stem on a low bass entrance.
+ * VF 5.11.0 makeVoice: when bass music opens with a low chord / Eb2, always
+ * `setStemLength(16).setStemDirection(-1)` so Ped. can clear below the tip —
+ * independent of the voice's overall stem policy (up / down / auto).
  */
 function applyLowBassEntranceStem(
   clef: string,
-  stem: string,
+  _stem: string,
   notes: StemmableNote[]
 ): void {
-  if (clef !== 'bass' || stem !== 'up' || !notes[0] || !isStaveNote(notes[0])) return;
+  if (clef !== 'bass' || !notes[0] || !isStaveNote(notes[0])) return;
   const first = notes[0];
   const low = first.keys.some((key) => {
     const m = /\/(\d+)/.exec(key);

@@ -21,7 +21,7 @@ import { alignMeasureRowVertically } from './rowStaffAlignment';
 
 export interface SongEngraveOptions {
   parent: HTMLElement;
-  /** Highest ordinary measure number to engrave (C4: 20 — completes fourth Song row). */
+  /** Highest ordinary measure number to engrave (C5: 24 — completes fifth Song row / opening page). */
   maxOrdinaryMeasure?: number;
   paddingY?: number;
 }

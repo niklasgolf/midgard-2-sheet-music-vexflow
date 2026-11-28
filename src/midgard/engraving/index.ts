@@ -6,5 +6,6 @@ export * from './measureBounds';
 export * from './measureLayout';
 export * from './noteIds';
 export * from './ordinaryMeasure';
+export * from './pedalCollision';
 export * from './rowStaffAlignment';
 export * from './songEngraver';

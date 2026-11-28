@@ -198,17 +198,20 @@ function rewriteVoiceWithGrace(
               keys = [pm[1].replace(/^([A-Ga-g])([b#]?)(\d+)$/, (_, n, a, o) => `${n.toLowerCase()}${a}/${o}`)];
             }
           }
+          // VF 5.11.0: GraceNoteGroup({ notes: [GraceNote({ keys, … })] }) — one chord, not N notes.
           out.push({
             note: { keys, duration, clef: hand === 'r' ? 'treble' : 'bass' },
             id,
             grace: {
               side: 'before',
-              notes: grace.keys.map((k) => ({
-                keys: [k],
-                duration: '8',
-                slash: true,
-                clef: grace.clef,
-              })),
+              notes: [
+                {
+                  keys: [...grace.keys],
+                  duration: '8',
+                  slash: true,
+                  clef: grace.clef,
+                },
+              ],
               slur: true,
             },
           });
@@ -345,7 +348,7 @@ export const BALLADE_CONVERSION_CHECKLIST: Array<{ item: string; status: 'comple
   { item: 'Stem directions', status: 'complete', notes: 'voice.stem from Ballade makeVoice rules' },
   { item: 'Beaming / bar-14 tuplet', status: 'complete', notes: 'VF slice(2) = 8 events @ 7:5; stemOverrides first down; explicit beam' },
   { item: 'Slurs / ties', status: 'complete', notes: 'continuous.spans; system-break partial ties → logical ties' },
-  { item: 'Grace notes', status: 'complete', notes: 'Typed grace on host notes (bars 3, 22)' },
+  { item: 'Grace notes', status: 'complete', notes: 'Typed grace on host notes (bars 3, 22); M22 = one GraceNote chord × 3 keys (VF-faithful)' },
   { item: 'Fingerings', status: 'complete', notes: 'noteAttachments fingering' },
   { item: 'Articulations', status: 'complete', notes: 'noteAttachments articulation' },
   { item: 'Arpeggios (Stroke)', status: 'complete', notes: 'noteAttachments stroke' },

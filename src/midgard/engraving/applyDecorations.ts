@@ -9,6 +9,7 @@
 
 import {
   Accidental,
+  Element,
   Factory,
   PedalMarking,
   StaveHairpin,
@@ -257,19 +258,84 @@ export function placeHairpinBaselines(
 }
 
 /**
- * Place text pedals below the bass staff, clearing the low-octave stem
- * (VF Ballade pedals(): max(stave baseline, stemTop + 23)).
+ * VF Ballade `pedals()` uses `stemTipY + 23` once the entrance stem points down.
+ * Text pedals sit on that baseline and grow upward by their glyph ascent, so the
+ * general rule is: baseline ≥ lowest bass ink + pedal ascent + padding.
+ */
+const PEDAL_STEM_TIP_CLEARANCE = 23;
+const PEDAL_INK_PADDING = 4;
+
+/** Ascent of the Ped. depress glyph in the marking's current font. */
+function pedalDepressAscent(pedal: PedalMarking): number {
+  const probe = new Element('PedalMarking').setFont(pedal.fontInfo);
+  probe.setText(PedalMarking.GLYPHS.pedalDepress);
+  const ascent = probe.getTextMetrics().actualBoundingBoxAscent;
+  return Number.isFinite(ascent) && ascent > 0 ? ascent : PEDAL_STEM_TIP_CLEARANCE;
+}
+
+/**
+ * Lowest Y (page-down) of noteheads, stems and modifiers on the bass stave
+ * for voices that participate in this pedal.
+ */
+function lowestBassObstacleY(pedal: PedalMarking, bass: Stave): number {
+  let bottom = bass.getYForBottomText(1);
+  const voices = new Set(pedal.getNotes().map((note) => note.getVoice()));
+  for (const voice of voices) {
+    for (const tickable of voice.getTickables()) {
+      if (!isStaveNote(tickable) || tickable.getStave() !== bass) continue;
+      for (const y of tickable.getYs()) {
+        bottom = Math.max(bottom, y);
+      }
+      if (tickable.hasStem()) {
+        try {
+          const extents = tickable.getStemExtents();
+          bottom = Math.max(bottom, extents.topY, extents.baseY);
+        } catch {
+          /* stem extents unavailable before format — ignore */
+        }
+      }
+      try {
+        const box = tickable.getBoundingBox();
+        bottom = Math.max(bottom, box.getY() + box.getH());
+      } catch {
+        /* bounding box unavailable — noteheads/stems already considered */
+      }
+    }
+  }
+  return bottom;
+}
+
+/**
+ * Place text pedals below the bass staff and below the lowest relevant bass ink.
+ *
+ * Follows VF 5.11.0 Ballade `pedals()` (stem-tip clearance) while also clearing
+ * low noteheads / ledger material when stems point up — without measure tables.
  */
 export function placePedalBaselines(
   pedals: readonly PedalMarking[],
   staves: { bass?: Stave }
 ): void {
   if (!pedals.length || !staves.bass) return;
-  const staveFloor = staves.bass.getYForBottomText(1);
+  const bass = staves.bass;
+  const staveFloor = bass.getYForBottomText(1);
+
   for (const pedal of pedals) {
+    const ascent = pedalDepressAscent(pedal);
+    const obstacleBottom = lowestBassObstacleY(pedal, bass);
+    let y = Math.max(staveFloor, obstacleBottom + ascent + PEDAL_INK_PADDING);
+
+    // Preserve VF's explicit stem-tip + 23 rule when a down-stem tip is present.
     const first = pedal.getNotes()[0];
-    const stemTop = first?.getStemExtents()?.topY;
-    const y = Math.max(staveFloor, (stemTop ?? staveFloor) + 23);
+    if (first?.hasStem()) {
+      try {
+        const extents = first.getStemExtents();
+        const stemTip = Math.max(extents.topY, extents.baseY);
+        y = Math.max(y, stemTip + PEDAL_STEM_TIP_CLEARANCE);
+      } catch {
+        /* ignore */
+      }
+    }
+
     pedal.setLayoutBaseline(y);
   }
 }

@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase C4 complete — fourth musical row (Measures 0–20), including multi-voice M19–M20.  
+**Status:** Phase C5 complete — fifth musical row / opening page (Measures 0–24), including M22 grace chord.  
 **Date:** 2026-11-28  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -11,7 +11,8 @@
 **Phase C1.2 detail:** See `PHASE-C1.2-REPORT.md`  
 **Phase C2 detail:** See `PHASE-C2-REPORT.md`  
 **Phase C3 detail:** See `PHASE-C3-REPORT.md`  
-**Phase C4 detail:** See `PHASE-C4-REPORT.md`
+**Phase C4 detail:** See `PHASE-C4-REPORT.md`  
+**Phase C5 detail:** See `PHASE-C5-REPORT.md`
 
 ---
 
@@ -464,7 +465,7 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 | **C2** | Measures 7–12 — mid-measure clefs, short bass stems, pedals, articulations/dynamics | **Done** — see `PHASE-C2-REPORT.md` |
 | **C3** | Measures 13–16 — M14 7:5 tuplet, mid-clef M13, pedals/dynamics | **Done** — see `PHASE-C3-REPORT.md` |
 | **C4** | Measures 17–20 — multi-voice RH (M19–M20), quiet skip, stroke, ties-as-data | **Done** — see `PHASE-C4-REPORT.md` |
-| C5 | Measures 21–24 — graces / octaves as required | Not started |
+| **C5** | Measures 21–24 — M22 grace chord, multi-voice M23–M24; complete opening page | **Done** — see `PHASE-C5-REPORT.md` |
 
 #### Permanent layout standard — `header.measureRows`
 
@@ -476,7 +477,7 @@ Ballade Op. 47 opening page (VF 5.11.0 systems + midGard Measure 0):
 [[0,1,2,3,4,5,6], [7..12], [13..16], [17..20], [21..24]]
 ```
 
-The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C4 completes the first four rows (M0–M20)**.
+The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C5 completes the five-row opening page (M0–M24)**.
 
 ### Phase D — Deferred (explicitly later)
 
@@ -527,15 +528,15 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase C2** — Measures 7–12; second Song row complete (M0–M12)  
 - [x] **Phase C3** — Measures 13–16; third Song row + general 7:5 tuplet (M0–M16)  
 - [x] **Phase C4** — Measures 17–20; fourth Song row + multi-voice patterns (M0–M20)  
-- [ ] **Phase C remainder** — Measures 21–24 from stored Song  
+- [x] **Phase C5** — Measures 21–24; fifth Song row + M22 grace chord (M0–M24 opening page)  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **C4** is ready for visual review (`PHASE-C4-REPORT.md`).  
-Confirm Measures **0–20** in four rows (including multi-voice Measures 19–20) before approving C5.
+Phase **C5** is ready for visual review (`PHASE-C5-REPORT.md`).  
+Confirm Measures **0–24** in five rows (including Measure 22’s grace chord and multi-voice Measures 23–24) before approving Phase D work.
 
 ---
 
