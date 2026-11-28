@@ -1,20 +1,30 @@
 /**
  * Engrave one ordinary piano measure (both staves) into one MeasureHost SVG.
  * Builds voices from SerializableMeasureSpec — EasyScore strings or typed content.
+ * Applies intra-measure decorations from the Song composition (attachments / spans / ossia).
  */
 
 import { Accidental, Factory, Fraction, MeasureHost } from '../engine';
-import type { SVGContext, StemmableNote, Tickable, Voice } from '../engine';
+import type { Note, Stave, StemmableNote, SVGContext, Tickable, Voice } from '../engine';
 import type {
   EasyScoreStaffState,
   GraceGroupSpec,
+  SerializableCompositionSpec,
   SerializableEasyScoreContent,
   SerializableMeasureSpec,
   SerializableStaveNoteStruct,
   SerializableVoiceSpec,
 } from '../song/types';
+import {
+  applyIntraMeasureSpans,
+  applyPreFormatAttachments,
+  drawMeasureOssias,
+  placeHairpinBaselines,
+  type MeasureDecorationContext,
+} from './applyDecorations';
 import type { MeasureContext, MeasureDisplayOptions } from './context';
 import { ORDINARY_MEASURE_DISPLAY } from './context';
+import { collectNoteById } from './noteIds';
 
 export interface RenderOrdinaryMeasureOptions {
   parent: HTMLElement;
@@ -26,7 +36,10 @@ export interface RenderOrdinaryMeasureOptions {
   display?: MeasureDisplayOptions;
   paddingX?: number;
   paddingY?: number;
-  width: number;
+  /** Fixed edge width. Omit for System autoWidth (natural content width). */
+  width?: number;
+  /** Full Song composition — used for attachments / spans / ossias (composition-agnostic). */
+  composition?: SerializableCompositionSpec;
 }
 
 export interface RenderOrdinaryMeasureResult {
@@ -35,6 +48,7 @@ export interface RenderOrdinaryMeasureResult {
   height: number;
   voices: Voice[];
   durationTicks: number;
+  noteById: Map<string, Note>;
 }
 
 function fractionGroups(autoBeam: SerializableVoiceSpec['autoBeam']): Fraction[] | undefined {
@@ -115,8 +129,16 @@ function buildNotesFromContent(
       continue;
     }
     if (isSkip(item)) {
-      const skipSpec = typeof item.skip === 'string' ? item.skip : item.skip;
-      const skip = score.make.ghostNote(skipSpec as Parameters<Score['make']['ghostNote']>[0]);
+      // EasyScore DSL uses "." for dots (e.g. "q."); GhostNote/NoteStruct uses duration + dots count
+      // (or "qd"). Convert stored skip strings accordingly.
+      let skipArg: Parameters<Score['make']['ghostNote']>[0];
+      if (typeof item.skip === 'string') {
+        const m = /^([0-9a-z]+)(\.*)$/i.exec(item.skip.trim());
+        skipArg = m ? { duration: m[1], dots: m[2].length } : item.skip;
+      } else {
+        skipArg = item.skip;
+      }
+      const skip = score.make.ghostNote(skipArg);
       if (item.id) skip.setAttribute('id', item.id);
       notes.push(skip);
       items.push(skip);
@@ -184,7 +206,9 @@ function makeVoiceFromSpec(
     }
   } else if (spec.autoBeam === undefined || spec.autoBeam === true) {
     const groups = timeSignature === '4/4' ? [new Fraction(1, 4)] : [new Fraction(3, 8)];
-    if (built.notes.length) score.autoBeam(built.notes, { groups });
+    if (built.notes.length) {
+      score.autoBeam(built.notes, { groups });
+    }
   }
 
   const voice = score.voice(built.items, { time: timeSignature });
@@ -195,9 +219,12 @@ export function renderOrdinaryMeasure(options: RenderOrdinaryMeasureOptions): Re
   const display = options.display ?? ORDINARY_MEASURE_DISPLAY;
   const paddingX = options.paddingX ?? 0;
   const paddingY = options.paddingY ?? 10;
-  const { context, spaceBetweenStaves, width: edgeWidth } = options;
+  const { context, spaceBetweenStaves } = options;
+  const useAutoWidth = options.width === undefined;
+  const edgeWidth = options.width ?? 280;
   const svgWidth = Math.ceil(edgeWidth + paddingX);
-  const provisionalHeight = 240;
+  // Extra vertical room for ossia below bass / fingerings above.
+  const provisionalHeight = 320;
 
   const host = new MeasureHost({
     parent: options.parent,
@@ -218,21 +245,29 @@ export function renderOrdinaryMeasure(options: RenderOrdinaryMeasureOptions): Re
   const score = factory.EasyScore({ throwOnError: true });
   score.set({ time: context.timeSignature });
 
-  const system = factory.System({
+  const systemOptions: Parameters<Factory['System']>[0] = {
     x: paddingX,
     y: paddingY,
-    width: edgeWidth,
     spaceBetweenStaves,
-  });
+  };
+  if (!useAutoWidth) {
+    systemOptions.width = edgeWidth;
+  }
+  const system = factory.System(systemOptions);
 
   const allVoices: Voice[] = [];
-  const hands: Array<{ measure: SerializableMeasureSpec; clef: string }> = [
-    { measure: options.trebleMeasure, clef: context.trebleClef },
-    { measure: options.bassMeasure, clef: context.bassClef },
+  const allNotes: StemmableNote[] = [];
+  const staveByHand: { treble?: Stave; bass?: Stave } = {};
+
+  const hands: Array<{ measure: SerializableMeasureSpec; clef: string; hand: 'treble' | 'bass' }> = [
+    { measure: options.trebleMeasure, clef: context.trebleClef, hand: 'treble' },
+    { measure: options.bassMeasure, clef: context.bassClef, hand: 'bass' },
   ];
 
-  for (const { measure, clef } of hands) {
+  for (const { measure, clef, hand } of hands) {
     const built = measure.voices.map((v) => makeVoiceFromSpec(factory, score, v, clef, context.timeSignature));
+    for (const b of built) allNotes.push(...b.notes);
+
     const stave = system.addStave({
       voices: built.map((b) => b.voice),
       options: {
@@ -249,17 +284,60 @@ export function renderOrdinaryMeasure(options: RenderOrdinaryMeasureOptions): Re
       context.key
     );
     allVoices.push(...built.map((b) => b.voice));
+    staveByHand[hand] = stave;
   }
 
   if (display.showBrace) system.addConnector('brace');
   if (display.showRightBarline) system.addConnector('singleRight');
 
+  const noteById = collectNoteById(allNotes);
+
+  const decorationCtx: MeasureDecorationContext | undefined = options.composition
+    ? {
+        factory,
+        noteById,
+        composition: options.composition,
+        ordinaryMeasure: options.measureNumber,
+        key: context.key,
+        staves: staveByHand,
+      }
+    : undefined;
+
+  let hairpins: ReturnType<typeof applyIntraMeasureSpans> = [];
+  if (decorationCtx) {
+    applyPreFormatAttachments(decorationCtx);
+    hairpins = applyIntraMeasureSpans(decorationCtx);
+  }
+
+  // Format once so stave Y, note X, and autoWidth are known before drawing.
+  system.setContext(ctx).format();
+  if (decorationCtx) placeHairpinBaselines(hairpins, staveByHand);
+
+  // Ensure the host is at least as wide as the formatted system before draw.
+  // Final size is determined after draw via fitToContent (true ink bounds).
+  const contentWidth = Math.ceil(system.getWidth());
+  const minWidth = Math.ceil((useAutoWidth ? contentWidth : Math.max(edgeWidth, contentWidth)) + paddingX);
+  if (minWidth > host.getWidth()) {
+    host.resize(minWidth, Math.max(host.getHeight(), provisionalHeight));
+  }
+
   factory.draw();
 
-  const bb = system.getBoundingBox();
-  const height = Math.ceil((bb?.getH() ?? 180) + paddingY + 12);
-  if (height !== provisionalHeight) host.resize(svgWidth, height);
+  if (decorationCtx) {
+    drawMeasureOssias(decorationCtx, ctx);
+  }
+
+  // Permanent rule: SVG grows to enclose all musical graphics (never clip).
+  // Margin covers stroke width (getBBox excludes stroke) and text ink slack.
+  const fitted = host.fitToContent(4);
 
   const durationTicks = allVoices[0]?.getTicksUsed().value() ?? 0;
-  return { host, width: svgWidth, height, voices: allVoices, durationTicks };
+  return {
+    host,
+    width: fitted.width,
+    height: fitted.height,
+    voices: allVoices,
+    durationTicks,
+    noteById,
+  };
 }

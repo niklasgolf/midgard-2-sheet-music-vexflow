@@ -275,6 +275,7 @@ export function buildBalladeSong(now = new Date().toISOString()): Song {
       midgardLayoutHints: {
         firstMeasureSpan: balladeFirstMeasureSpan(),
         scale: BALLADE_LAYOUT_HINTS.scale,
+        row1Edges: [...BALLADE_LAYOUT_HINTS.row1Edges],
       },
     },
     continuous: {

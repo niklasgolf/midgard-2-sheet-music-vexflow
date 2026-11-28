@@ -1,11 +1,16 @@
 /**
- * midGard Sheet Music v2 — Phase C0
- * Song database (IndexedDB) → SongRepository → general piano engraver → M0 + M1.
+ * midGard Sheet Music v2 — Phase C1.1
+ * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M5.
  */
 
 import './style.css';
 import { ensureBravuraReady } from './midgard/engine';
-import { engraveSong, MEASURES_PER_ROW } from './midgard/engraving';
+import {
+  checkMeasureSvgContainsInk,
+  checkRowStaffAlignment,
+  engraveSong,
+  MEASURES_PER_ROW,
+} from './midgard/engraving';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
@@ -332,21 +337,27 @@ async function renderSong(
   measuresRoot.innerHTML = '';
   const canvasesBefore = countCanvases();
 
-  const engraved = engraveSong(song, { parent: measuresRoot, maxOrdinaryMeasure: 1 });
+  const maxOrdinary = 5;
+  const engraved = engraveSong(song, { parent: measuresRoot, maxOrdinaryMeasure: maxOrdinary });
+  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..5
   const m0 = engraved.measures[0];
   const m1 = engraved.measures[1];
 
   const rows = measuresRoot.querySelectorAll(':scope > .measures-row');
   const measureDivs = measuresRoot.querySelectorAll('.measure');
   results.push(
-    measureDivs.length === 2
-      ? 'ok: exactly two musical measure containers'
-      : `fail: expected 2 measure containers, found ${measureDivs.length}`
+    measureDivs.length === expectedHosts
+      ? `ok: exactly ${expectedHosts} musical measure containers (M0–M${maxOrdinary})`
+      : `fail: expected ${expectedHosts} measure containers, found ${measureDivs.length}`
   );
   results.push(
-    rows.length === 1 && rows[0].querySelectorAll(':scope > .measure').length === 2
-      ? `ok: development layout uses rows of up to ${MEASURES_PER_ROW} (row 1 has M0+M1)`
-      : `fail: expected 1 measures-row with 2 measures, found rows=${rows.length}`
+    rows.length === 2 &&
+      rows[0].querySelectorAll(':scope > .measure').length === 3 &&
+      rows[1].querySelectorAll(':scope > .measure').length === 3
+      ? `ok: development layout uses ${MEASURES_PER_ROW}/row (row1 M0–M2, row2 M3–M5)`
+      : `fail: expected 2 rows of 3, found rows=${rows.length} counts=${[...rows]
+          .map((r) => r.querySelectorAll(':scope > .measure').length)
+          .join(',')}`
   );
 
   // Intentional grey frame: 5px padding on all sides (replaces prior zero-gap abutment check).
@@ -386,19 +397,23 @@ async function renderSong(
       : `note: page background computed as ${bodyBg} (expected #14263D / rgb(20, 38, 61))`
   );
 
-  for (const host of [m0.host, m1.host]) {
-    const n = host.countSvgRoots();
-    results.push(
-      n === 1
-        ? `ok: measure ${host.measureNumber} has exactly 1 SVG root`
-        : `fail: measure ${host.measureNumber} has ${n} SVG roots`
-    );
+  let svgRootsOk = true;
+  for (const m of engraved.measures) {
+    const n = m.host.countSvgRoots();
+    if (n !== 1) {
+      svgRootsOk = false;
+      results.push(`fail: measure ${m.measureNumber} has ${n} SVG roots`);
+    }
+  }
+  if (svgRootsOk) {
+    results.push(`ok: each of ${engraved.measures.length} measures has exactly 1 SVG root`);
   }
 
+  const contexts = new Set(engraved.measures.map((m) => m.host.context));
   results.push(
-    m0.host.context !== m1.host.context
+    contexts.size === engraved.measures.length
       ? 'ok: each measure has its own rendering context'
-      : 'fail: rendering contexts are shared'
+      : `fail: shared contexts (${contexts.size} unique for ${engraved.measures.length} measures)`
   );
   results.push(
     m0.durationTicks === 0
@@ -406,12 +421,78 @@ async function renderSong(
       : `fail: Measure 0 durationTicks=${m0.durationTicks}`
   );
 
-  const voices = m1.voices ?? [];
-  const voicesComplete = voices.length > 0 && voices.every((v) => v.isComplete());
+  for (let ordinary = 1; ordinary <= maxOrdinary; ordinary++) {
+    const m = engraved.measures[ordinary];
+    const voices = m.voices ?? [];
+    const voicesComplete = voices.length > 0 && voices.every((v) => v.isComplete());
+    results.push(
+      voicesComplete
+        ? `ok: Measure ${ordinary} voices complete (ticksUsed=${m.durationTicks}, voices=${voices.length})`
+        : `fail: Measure ${ordinary} incomplete (ticks=${m.durationTicks}, voices=${voices.length})`
+    );
+  }
+
+  // Stable note IDs present for M1–M5 from stored composition.
+  for (let ordinary = 1; ordinary <= maxOrdinary; ordinary++) {
+    const m = engraved.measures[ordinary];
+    const ids = m.noteIds ?? [];
+    const expectedPrefix = ids.some((id) => id.startsWith(`r${ordinary}-`) || id.startsWith(`l${ordinary}-`));
+    results.push(
+      expectedPrefix
+        ? `ok: Measure ${ordinary} exposes stable note IDs (${ids.length})`
+        : `fail: Measure ${ordinary} missing stable note IDs (got ${ids.slice(0, 3).join(',')})`
+    );
+  }
+
+  // Intra-measure decorations for M1–M5: hairpins M1/M2, stroke M2, grace+ossia M3, multi-voice M3/M5.
+  const m2Ids = engraved.measures[2]?.noteIds ?? [];
   results.push(
-    voicesComplete
-      ? `ok: Measure 1 voices complete (ticksUsed=${m1.durationTicks})`
-      : `fail: Measure 1 incomplete (ticks=${m1.durationTicks}, voices=${voices.length})`
+    m2Ids.includes('l2-0-2')
+      ? 'ok: Measure 2 includes arpeggio host note l2-0-2'
+      : 'fail: Measure 2 missing l2-0-2 (stroke attachment host)'
+  );
+  const m3Ids = engraved.measures[3]?.noteIds ?? [];
+  results.push(
+    m3Ids.includes('l3-0-3')
+      ? 'ok: Measure 3 includes grace/ossia host note l3-0-3'
+      : 'fail: Measure 3 missing l3-0-3'
+  );
+  const ossiaInSvg = [...measuresRoot.querySelectorAll('svg g')].some((g) =>
+    (g.getAttribute('class') ?? '').includes('inline-ossia')
+  );
+  results.push(
+    ossiaInSvg
+      ? 'ok: Measure 3 ossia group rendered inside measure SVG'
+      : 'fail: ossia group not found in measure SVGs'
+  );
+  results.push(
+    (engraved.measures[3]?.voices?.length ?? 0) >= 3
+      ? `ok: Measure 3 has multi-voice RH+LH (voices=${engraved.measures[3]?.voices?.length})`
+      : `fail: Measure 3 voice count ${engraved.measures[3]?.voices?.length}`
+  );
+  results.push(
+    (engraved.measures[5]?.voices?.length ?? 0) >= 4
+      ? `ok: Measure 5 has 3 RH voices + LH (voices=${engraved.measures[5]?.voices?.length})`
+      : `fail: Measure 5 voice count ${engraved.measures[5]?.voices?.length}`
+  );
+
+  // Graphical bounds: every measure SVG must fully contain its own ink (no grey-frame bleed).
+  for (const m of engraved.measures) {
+    results.push(checkMeasureSvgContainsInk(m.host.getSvg(), m.measureNumber).message);
+  }
+
+  // Row staff alignment: identical treble Y, bass Y and SVG height within each row.
+  const measureRows = measuresRoot.querySelectorAll<HTMLElement>(':scope > .measures-row');
+  measureRows.forEach((rowEl, rowIndex) => {
+    results.push(checkRowStaffAlignment(rowEl, rowIndex).message);
+  });
+  // Natural widths remain independent (at least one pair of neighbours differs).
+  const widths = engraved.measures.map((m) => m.width);
+  const widthSpread = Math.max(...widths) - Math.min(...widths);
+  results.push(
+    widthSpread > 1
+      ? `ok: measure widths remain independent (spread=${Math.round(widthSpread)}px)`
+      : `fail: measure widths unexpectedly uniform (spread=${widthSpread})`
   );
 
   for (const check of runPurePhaseBChecks()) results.push(check.message);
@@ -459,10 +540,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase C1 prep — standard measure layout (3 per row, 5px grey frame). Still
-        rendering Measure 0 + Measure 1 from IndexedDB (Chopin Ballade No. 3 opening).
+        Phase C1.1 — engraver Measures 0–5 from IndexedDB (Chopin Ballade No. 3 opening),
+        with intra-measure decorations. Cross-measure ties/slurs deferred to Phase D.
       </p>
-      <span class="phase-badge">Phase C1 prep · layout · SVG only</span>
+      <span class="phase-badge">Phase C1.1 · M0–M5 · SVG only</span>
     </header>
     <div id="library"></div>
     <div id="sheet" class="sheet" aria-label="Selected song measures">

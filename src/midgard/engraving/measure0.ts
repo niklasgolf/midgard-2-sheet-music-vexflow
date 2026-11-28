@@ -138,10 +138,13 @@ export function renderSignaturesMeasure0(options: RenderMeasure0Options): Render
   });
   factory2.draw();
 
+  // Grow SVG to enclose clef/key ink that extends above the system origin.
+  const fitted = host.fitToContent(4);
+
   return {
     host,
-    width: svgWidth,
-    height: svgHeight,
+    width: fitted.width,
+    height: fitted.height,
     contentWidth,
     durationTicks: 0,
   };

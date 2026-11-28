@@ -8,18 +8,19 @@ import type { MeasureHost, Voice } from '../engine';
 import { MEASURE_0_DISPLAY, ORDINARY_MEASURE_DISPLAY, type MeasureContext } from './context';
 import {
   compositionIndexForOrdinaryMeasure,
-  firstMeasureWidthHint,
   measurePairAt,
   openingContextFromSong,
+  ordinaryMeasureEdgeWidthHint,
   spaceBetweenStaves,
 } from './fromComposition';
-import { layoutMeasureRows } from './measureLayout';
+import { layoutMeasureRows, MEASURES_PER_ROW } from './measureLayout';
 import { renderSignaturesMeasure0 } from './measure0';
 import { renderOrdinaryMeasure } from './ordinaryMeasure';
+import { alignMeasureRowVertically } from './rowStaffAlignment';
 
 export interface SongEngraveOptions {
   parent: HTMLElement;
-  /** Highest ordinary measure number to engrave (C0 demo: 1). */
+  /** Highest ordinary measure number to engrave (C1.1: 5). */
   maxOrdinaryMeasure?: number;
   paddingY?: number;
 }
@@ -32,6 +33,7 @@ export interface EngravedMeasure {
   durationTicks: number;
   voices?: Voice[];
   contentWidth?: number;
+  noteIds?: string[];
 }
 
 export interface SongEngraveResult {
@@ -50,72 +52,101 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
   const context = openingContextFromSong(song);
   const spacing = spaceBetweenStaves(song);
   const measures: EngravedMeasure[] = [];
+  const composition = song.music.composition;
 
   const m0Policy = song.music.measure0;
   if (m0Policy.kind !== 'signatures-only') {
     throw new Error('Phase C0 engraver currently implements signatures-only Measure 0 (Type A)');
   }
 
-  // Stage hosts in a detached element, then place into fixed 3-per-row wrappers.
+  // Stage in a document-attached offscreen node so SVG getBBox() works during fitToContent.
+  // (Detached SVGs return empty bounds — that previously left ink overflowing the grey frame.)
   const staging = document.createElement('div');
+  staging.setAttribute('data-midgard-staging', '');
+  // Must remain layout-visible (not display:none / visibility:hidden) for accurate getBBox.
+  staging.style.cssText = 'position:absolute;left:-10000px;top:0;pointer-events:none;';
+  document.body.appendChild(staging);
 
-  const m0 = renderSignaturesMeasure0({
-    parent: staging,
-    context,
-    display: MEASURE_0_DISPLAY,
-    spaceBetweenStaves: spacing,
-    paddingY,
-  });
-  measures.push({
-    host: m0.host,
-    width: m0.width,
-    height: m0.height,
-    measureNumber: 0,
-    durationTicks: m0.durationTicks,
-    contentWidth: m0.contentWidth,
-  });
-
-  const spanHint = firstMeasureWidthHint(song);
-  for (let ordinary = 1; ordinary <= maxOrdinary; ordinary++) {
-    const index = compositionIndexForOrdinaryMeasure(song, ordinary);
-    const pair = measurePairAt(song.music.composition, index);
-    const edgeWidth =
-      ordinary === 1 && spanHint !== undefined
-        ? Math.max(120, spanHint - m0.contentWidth)
-        : Math.max(160, spanHint ? spanHint * 0.7 : 220);
-
-    const m = renderOrdinaryMeasure({
+  try {
+    const m0 = renderSignaturesMeasure0({
       parent: staging,
-      measureNumber: ordinary,
       context,
-      trebleMeasure: pair.treble,
-      bassMeasure: pair.bass,
+      display: MEASURE_0_DISPLAY,
       spaceBetweenStaves: spacing,
-      display: ORDINARY_MEASURE_DISPLAY,
       paddingY,
-      width: edgeWidth,
     });
     measures.push({
-      host: m.host,
-      width: m.width,
-      height: m.height,
-      measureNumber: ordinary,
-      durationTicks: m.durationTicks,
-      voices: m.voices,
+      host: m0.host,
+      width: m0.width,
+      height: m0.height,
+      measureNumber: 0,
+      durationTicks: m0.durationTicks,
+      contentWidth: m0.contentWidth,
     });
-  }
 
-  // Align host heights for continuous staff baseline strip.
-  const commonHeight = Math.max(...measures.map((m) => m.height));
-  for (const m of measures) {
-    if (m.host.getHeight() !== commonHeight) m.host.resize(m.width, commonHeight);
-    m.height = commonHeight;
-  }
+    for (let ordinary = 1; ordinary <= maxOrdinary; ordinary++) {
+      const index = compositionIndexForOrdinaryMeasure(song, ordinary);
+      const pair = measurePairAt(composition, index);
+      const hint = ordinaryMeasureEdgeWidthHint(song, ordinary);
 
-  layoutMeasureRows(
-    options.parent,
-    measures.map((m) => m.host.element)
-  );
+      let edgeWidth: number | undefined;
+      if (ordinary === 1 && hint !== undefined) {
+        edgeWidth = Math.max(120, hint - m0.contentWidth);
+      } else if (hint !== undefined) {
+        edgeWidth = Math.max(120, hint);
+      }
+      // else undefined → System autoWidth (natural content width)
+
+      const m = renderOrdinaryMeasure({
+        parent: staging,
+        measureNumber: ordinary,
+        context,
+        trebleMeasure: pair.treble,
+        bassMeasure: pair.bass,
+        spaceBetweenStaves: spacing,
+        display: ORDINARY_MEASURE_DISPLAY,
+        paddingY,
+        width: edgeWidth,
+        composition,
+      });
+      measures.push({
+        host: m.host,
+        width: m.width,
+        height: m.height,
+        measureNumber: ordinary,
+        durationTicks: m.durationTicks,
+        voices: m.voices,
+        noteIds: [...m.noteById.keys()],
+      });
+    }
+
+    // Per-measure horizontal fit first (independent widths). Vertical geometry is
+    // then unified per row so treble/bass screen Y match (shared viewBox.y + height).
+    for (const m of measures) {
+      const fitted = m.host.fitToContent(4);
+      m.width = fitted.width;
+      m.height = fitted.height;
+    }
+
+    for (let i = 0; i < measures.length; i += MEASURES_PER_ROW) {
+      const row = measures.slice(i, i + MEASURES_PER_ROW);
+      alignMeasureRowVertically(
+        row.map((m) => m.host),
+        4
+      );
+      for (const m of row) {
+        m.height = m.host.getHeight();
+        m.width = m.host.getWidth();
+      }
+    }
+
+    layoutMeasureRows(
+      options.parent,
+      measures.map((m) => m.host.element)
+    );
+  } finally {
+    staging.remove();
+  }
 
   return { song, context, measures };
 }

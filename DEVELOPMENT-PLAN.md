@@ -435,14 +435,14 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 
 ### Phase C1 — Progressive remaining measures
 
-| Step | Goal |
-|------|------|
-| C1 | Render measures 2–6 (system 1 peers) as separate DIV/SVGs from stored Song |
-| C2 | Measures 7–12 — mid-measure clefs, stem heuristics, etc. |
-| C3 | Measures 13–16 — tuplet (14), clef returns |
-| C4 | Measures 17–20 — multi-voice patterns |
-| C5 | Measures 21–24 — graces / octaves as required |
-| C6 | Intra-measure decorations from stored spans/attachments (not yet drawn in C0) |
+| Step | Goal | Status |
+|------|------|--------|
+| **C1.1** | Engrave Measures 0–5 (2×3 layout) + intra-measure decorations (fingerings, stroke, hairpins, grace, M3 ossia) from stored Song | **Done** — see `PHASE-C1.1-REPORT.md` |
+| C1.2 | Measure 6 (complete first-system peers) | Not started |
+| C2 | Measures 7–12 — mid-measure clefs, stem heuristics, etc. | Not started |
+| C3 | Measures 13–16 — tuplet (14), clef returns | Not started |
+| C4 | Measures 17–20 — multi-voice patterns | Not started |
+| C5 | Measures 21–24 — graces / octaves as required | Not started |
 
 ### Phase D — Deferred (explicitly later)
 
@@ -451,7 +451,7 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 | D1 | Cross-measure ties/slurs/hairpins/pedals (multi-SVG strategy) |
 | D2 | HTML/CSS system & page composition (Ballade page layout) |
 | D3 | Title, dedication, tempo, composer lettering (header already stores text) |
-| D4 | Ossia under measure 3 (data seeded; drawing deferred) |
+| D4 | Cross-SVG continuous polish (ossia data + draw already in C1.1 for M3) |
 | D5 | Convex `SongRepository`; interactive editor |
 
 ---
@@ -487,14 +487,15 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 - [x] **Phase B** — Engrave Measure 0 + Measure 1  
 - [x] **Phase C0** — Song DB, Ballade seed, general engraver M0+M1, Song Library  
 - [x] No VexFlow npm package; no runtime imports from `reference/`  
-- [ ] **Phase C1** — Engrave measures 2–24 from stored Song  
+- [x] **Phase C1.1** — Engrave Measures 0–5 + intra-measure decorations (incl. M3 ossia)  
+- [ ] **Phase C1 remainder** — Measures 6–24 from stored Song  
 - [ ] **Phase D** — Cross-measure graphics / page layout / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase C0 is complete. Please review `PHASE-C0-REPORT.md` before approving **Phase C1** (progressive measures 2–24).
+Phase **C1.1** is complete. Please review `PHASE-C1.1-REPORT.md` and the on-screen Measures 0–5 before approving further C1 work (Measure 6+).
 
 ---
 

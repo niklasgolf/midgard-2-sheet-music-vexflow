@@ -245,7 +245,6 @@ export class SVGContext extends RenderContext {
   resize(width: number, height: number): this {
     this.width = width;
     this.height = height;
-    this.element.style.width = `${width}px`;
 
     this.svg.style.width = `${width}px`;
     this.svg.style.height = `${height}px`;
@@ -256,7 +255,14 @@ export class SVGContext extends RenderContext {
     };
 
     this.applyAttributes(this.svg, attributes);
-    this.scale(this.state.scaleX as number, this.state.scaleY as number);
+    // Absolute pixel size: reset scale bookkeeping. Do not multiply prior scaleX/Y
+    // (that compounded on every MeasureHost.resize and shrank the viewBox incorrectly).
+    this.state.scaleX = 1;
+    this.state.scaleY = 1;
+    this.setViewBox(0, 0, width, height);
+    // Do not set this.element.style.width/height here. When the element is a
+    // padded measure DIV under border-box sizing, forcing it to the SVG size
+    // collapses CSS padding and clips the grey frame.
     return this;
   }
 

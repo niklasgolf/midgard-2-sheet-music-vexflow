@@ -63,9 +63,41 @@ export function spaceBetweenStaves(song: Song, fallback = 12): number {
   return v;
 }
 
+export interface MidgardLayoutHints {
+  firstMeasureSpan?: number;
+  scale?: number;
+  /** Unscaled cumulative X edges for the first system (VF Ballade row1Edges style). */
+  row1Edges?: readonly number[];
+}
+
+export function layoutHintsFromSong(song: Song): MidgardLayoutHints | undefined {
+  const sheet = song.music.composition.sheet as { midgardLayoutHints?: MidgardLayoutHints } | undefined;
+  return sheet?.midgardLayoutHints;
+}
+
 export function firstMeasureWidthHint(song: Song): number | undefined {
-  const sheet = song.music.composition.sheet as
-    | { midgardLayoutHints?: { firstMeasureSpan?: number } }
-    | undefined;
-  return sheet?.midgardLayoutHints?.firstMeasureSpan;
+  return layoutHintsFromSong(song)?.firstMeasureSpan;
+}
+
+/**
+ * Edge width for ordinary measure N (1-based) from optional Song layout hints.
+ * Measure 1 hint is the full first span including signatures — caller subtracts Measure 0.
+ * Measures 2+ use consecutive edge deltas × scale when row1Edges is present.
+ */
+export function ordinaryMeasureEdgeWidthHint(
+  song: Song,
+  ordinaryMeasure: number
+): number | undefined {
+  const hints = layoutHintsFromSong(song);
+  if (!hints) return undefined;
+  const scale = hints.scale ?? 1;
+  const edges = hints.row1Edges;
+  if (edges && edges.length > ordinaryMeasure) {
+    const span = (edges[ordinaryMeasure] - edges[ordinaryMeasure - 1]) * scale;
+    if (Number.isFinite(span) && span > 0) return span;
+  }
+  if (ordinaryMeasure === 1 && hints.firstMeasureSpan !== undefined) {
+    return hints.firstMeasureSpan;
+  }
+  return undefined;
 }
