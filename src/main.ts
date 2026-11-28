@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase C3
- * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M16 (three Song rows).
+ * midGard Sheet Music v2 — Phase C4
+ * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M20 (four Song rows).
  */
 
 import './style.css';
@@ -528,15 +528,17 @@ async function renderSong(
   measuresRoot.innerHTML = '';
   const canvasesBefore = countCanvases();
 
-  const maxOrdinary = 16;
+  const maxOrdinary = 20;
   const engraved = engraveSong(song, { parent: measuresRoot, maxOrdinaryMeasure: maxOrdinary });
-  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..16
+  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..20
   const m0 = engraved.measures[0];
   const m1 = engraved.measures[1];
   const m6 = engraved.measures[6];
   const m9 = engraved.measures[9];
   const m13 = engraved.measures[13];
   const m14 = engraved.measures[14];
+  const m19 = engraved.measures[19];
+  const m20 = engraved.measures[20];
 
   const rows = measuresRoot.querySelectorAll(':scope > .measures-row');
   const measureDivs = measuresRoot.querySelectorAll('.measure');
@@ -558,13 +560,18 @@ async function renderSong(
       : `fail: expected row counts [${expectedCounts.join(',')}], found rows=${rows.length} counts=[${rowCounts.join(',')}]`
   );
   results.push(
-    rows.length === 3 && rowCounts[0] === 7 && rowCounts[1] === 6 && rowCounts[2] === 4
-      ? 'ok: three Song rows — M0–M6, M7–M12, M13–M16'
-      : `fail: expected rows 7+6+4, got rows=${rows.length} counts=[${rowCounts.join(',')}]`
+    rows.length === 4 &&
+      rowCounts[0] === 7 &&
+      rowCounts[1] === 6 &&
+      rowCounts[2] === 4 &&
+      rowCounts[3] === 4
+      ? 'ok: four Song rows — M0–M6, M7–M12, M13–M16, M17–M20'
+      : `fail: expected rows 7+6+4+4, got rows=${rows.length} counts=[${rowCounts.join(',')}]`
   );
   const firstRowNums = rows[0]?.getAttribute('data-measure-numbers');
   const secondRowNums = rows[1]?.getAttribute('data-measure-numbers');
   const thirdRowNums = rows[2]?.getAttribute('data-measure-numbers');
+  const fourthRowNums = rows[3]?.getAttribute('data-measure-numbers');
   results.push(
     firstRowNums === '0,1,2,3,4,5,6'
       ? 'ok: first measures-row data-measure-numbers=0,1,2,3,4,5,6'
@@ -579,6 +586,11 @@ async function renderSong(
     thirdRowNums === '13,14,15,16'
       ? 'ok: third measures-row data-measure-numbers=13,14,15,16'
       : `fail: third row measure numbers ${thirdRowNums}`
+  );
+  results.push(
+    fourthRowNums === '17,18,19,20'
+      ? 'ok: fourth measures-row data-measure-numbers=17,18,19,20'
+      : `fail: fourth row measure numbers ${fourthRowNums}`
   );
 
   const appEl = document.querySelector<HTMLElement>('#app');
@@ -876,6 +888,85 @@ async function renderSong(
       : 'fail: Measure 15 missing r15-0-0'
   );
 
+  // C4 — fourth row: multi-voice M19/M20, quiet skip, stroke, intra-measure ties (data only).
+  const treble19 = song.music.composition.staves.find((s) => s.id === 'treble')?.measures[18];
+  const treble20 = song.music.composition.staves.find((s) => s.id === 'treble')?.measures[19];
+  results.push(
+    (treble19?.voices.length ?? 0) === 2
+      ? 'ok: Measure 19 RH stores two independent voices in Song'
+      : `fail: Measure 19 RH voice count ${treble19?.voices.length}`
+  );
+  results.push(
+    (treble20?.voices.length ?? 0) === 2
+      ? 'ok: Measure 20 RH stores two independent voices in Song'
+      : `fail: Measure 20 RH voice count ${treble20?.voices.length}`
+  );
+  results.push(
+    (m19?.voices?.length ?? 0) >= 3
+      ? `ok: Measure 19 engraved with multi-voice RH+LH (voices=${m19?.voices?.length})`
+      : `fail: Measure 19 engraved voice count ${m19?.voices?.length}`
+  );
+  results.push(
+    (m20?.voices?.length ?? 0) >= 3
+      ? `ok: Measure 20 engraved with multi-voice RH+LH (voices=${m20?.voices?.length})`
+      : `fail: Measure 20 engraved voice count ${m20?.voices?.length}`
+  );
+  const m20Voice0 = treble20?.voices[0];
+  const m20HasQuietSkip =
+    Array.isArray(m20Voice0?.notes) &&
+    m20Voice0.notes.some((n) => typeof n === 'object' && n !== null && 'skip' in n);
+  results.push(
+    m20HasQuietSkip
+      ? 'ok: Measure 20 upper RH stores quiet rest as typed skip (GhostNote)'
+      : 'fail: Measure 20 missing quiet-rest skip conversion'
+  );
+  const m19Ids = m19?.noteIds ?? [];
+  results.push(
+    m19Ids.includes('r19-1-2')
+      ? 'ok: Measure 19 includes arpeggio host note r19-1-2 (voice 1)'
+      : `fail: Measure 19 missing r19-1-2 (have ${m19Ids.filter((id) => id.startsWith('r19-')).slice(0, 8).join(',')})`
+  );
+  const m20Ids = m20?.noteIds ?? [];
+  results.push(
+    m20Ids.some((id) => id.startsWith('r20-1-')) && m20Ids.some((id) => id.startsWith('r20-0-'))
+      ? 'ok: Measure 20 exposes note IDs on both RH voices'
+      : `fail: Measure 20 RH voice IDs incomplete`
+  );
+  results.push(
+    m19?.durationTicks === 12288 && m20?.durationTicks === 12288
+      ? 'ok: Measures 19–20 complete 6/8 duration (12288 ticks) with multi-voice sync'
+      : `fail: M19 ticks=${m19?.durationTicks} M20 ticks=${m20?.durationTicks}`
+  );
+  const m17IntraTies = (song.music.composition.continuous?.spans ?? []).filter(
+    (s) =>
+      s.kind === 'tie' &&
+      barFromNoteId(s.from) === 17 &&
+      barFromNoteId(s.to) === 17
+  );
+  results.push(
+    m17IntraTies.length >= 2
+      ? `ok: Measure 17 intra-measure tie data preserved in Song (${m17IntraTies.length}; not drawn — continuation deferred)`
+      : `fail: Measure 17 missing intra-measure tie spans (found ${m17IntraTies.length})`
+  );
+  const row4Pedals = (song.music.composition.continuous?.spans ?? []).filter(
+    (s) => s.kind === 'pedal' && barFromNoteId(s.from) >= 17 && barFromNoteId(s.from) <= 20
+  );
+  results.push(
+    row4Pedals.length === 4
+      ? 'ok: Measures 17–20 pedal spans present in Song (4)'
+      : `fail: expected 4 pedals in M17–M20, found ${row4Pedals.length}`
+  );
+  const row4Expr = (song.music.composition.noteAttachments ?? []).filter(
+    (a) =>
+      (a.kind === 'expression' || a.kind === 'dynamic') &&
+      (a.noteId.startsWith('r18-') || a.noteId.startsWith('r20-'))
+  );
+  results.push(
+    row4Expr.length >= 2
+      ? `ok: Measures 18/20 expression attachments present (${row4Expr.map((e) => (e as { text: string }).text).join(', ')})`
+      : 'fail: missing poco cresc. / dim. expressions for M18/M20'
+  );
+
   // Graphical bounds: every measure SVG must fully contain its own ink.
   const frameExpectation = preferredMode === 'analysis' ? 'analysis' : 'sheet';
   for (const m of engraved.measures) {
@@ -949,10 +1040,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase C3 — Measures 0–16 from IndexedDB (Chopin Ballade No. 3 opening).
-        Three rows from Song.header.measureRows (M0–M6 · M7–M12 · M13–M16).
+        Phase C4 — Measures 0–20 from IndexedDB (Chopin Ballade No. 3 opening).
+        Four rows from Song.header.measureRows (M0–M6 · M7–M12 · M13–M16 · M17–M20).
       </p>
-      <span class="phase-badge">Phase C3 · M0–M16 · SVG only</span>
+      <span class="phase-badge">Phase C4 · M0–M20 · SVG only</span>
     </header>
     <div id="library"></div>
     <div id="sheet" class="sheet" aria-label="Selected song measures">
