@@ -105,6 +105,32 @@ header p {
   overflow: visible;
 }
 
+.song-library {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  margin-top: 1.25rem;
+}
+
+.song-library-label {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.song-library-select {
+  min-width: min(100%, 28rem);
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
 #verification {
   margin-top: 2rem;
   padding: 1rem 1.1rem;

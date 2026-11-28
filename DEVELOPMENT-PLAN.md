@@ -1,10 +1,11 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase B complete (Measure 0 + Measure 1). Awaiting approval before Phase C.  
-**Date:** 2026-11-28 (Phase B)  
+**Status:** Phase C0 complete (Song DB + Ballade seed + M0/M1 from repository).  
+**Date:** 2026-11-28 (Phase C0)  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Fidelity before innovation  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
-**Phase B detail:** See `PHASE-B-REPORT.md`
+**Phase B detail:** See `PHASE-B-REPORT.md`  
+**Phase C0 detail:** See `PHASE-C0-REPORT.md` / `PHASE-C0-PLAN.md`
 
 ---
 
@@ -424,16 +425,24 @@ Details: `PHASE-A-REPORT.md`.
 
 Details: `PHASE-B-REPORT.md`.
 
-### Phase C — Remaining measures as independent songs
+### Phase C0 — Song database architecture — **COMPLETE**
+
+| Step | Goal | Status |
+|------|------|--------|
+| C0 | `Song = { header, music }`; IndexedDB + SongRepository; Ballade 24-bar seed; general engraver M0+M1; Song Library | Done |
+
+Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + ContinuousOptions; Measure 0 policy; `noteAttachments` for Stroke/Tremolo-class gaps.
+
+### Phase C1 — Progressive remaining measures
 
 | Step | Goal |
 |------|------|
-| C1 | Render measures 2–6 (system 1 peers) as separate DIV/SVGs; add features only as needed |
+| C1 | Render measures 2–6 (system 1 peers) as separate DIV/SVGs from stored Song |
 | C2 | Measures 7–12 — mid-measure clefs, stem heuristics, etc. |
 | C3 | Measures 13–16 — tuplet (14), clef returns |
 | C4 | Measures 17–20 — multi-voice patterns |
 | C5 | Measures 21–24 — graces / octaves as required |
-| C6 | Intra-measure decorations (articulations, strokes, fingerings, **intra-bar** slurs/ties) using full VF modules |
+| C6 | Intra-measure decorations from stored spans/attachments (not yet drawn in C0) |
 
 ### Phase D — Deferred (explicitly later)
 
@@ -441,9 +450,9 @@ Details: `PHASE-B-REPORT.md`.
 |------|------|
 | D1 | Cross-measure ties/slurs/hairpins/pedals (multi-SVG strategy) |
 | D2 | HTML/CSS system & page composition (Ballade page layout) |
-| D3 | Title, dedication, tempo, composer lettering |
-| D4 | Ossia under measure 3 |
-| D5 | midGard architectural evolution beyond fidelity foundation |
+| D3 | Title, dedication, tempo, composer lettering (header already stores text) |
+| D4 | Ossia under measure 3 (data seeded; drawing deferred) |
+| D5 | Convex `SongRepository`; interactive editor |
 
 ---
 
@@ -476,14 +485,16 @@ Details: `PHASE-B-REPORT.md`.
 - [x] Measure 0 architecture investigated & documented  
 - [x] Ballade confirmed **Type A** (no anacrusis; no notes moved from m1)  
 - [x] **Phase B** — Engrave Measure 0 + Measure 1  
+- [x] **Phase C0** — Song DB, Ballade seed, general engraver M0+M1, Song Library  
 - [x] No VexFlow npm package; no runtime imports from `reference/`  
-- [ ] **Phase C** — Remaining measures as independent songs (awaiting approval)  
+- [ ] **Phase C1** — Engrave measures 2–24 from stored Song  
+- [ ] **Phase D** — Cross-measure graphics / page layout / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase B is complete. Please review `PHASE-B-REPORT.md` and the side-by-side Measure 0 + Measure 1 demo before approving **Phase C**.
+Phase C0 is complete. Please review `PHASE-C0-REPORT.md` before approving **Phase C1** (progressive measures 2–24).
 
 ---
 

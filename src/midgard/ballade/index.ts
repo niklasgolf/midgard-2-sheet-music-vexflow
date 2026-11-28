@@ -1,5 +1,6 @@
 /**
- * Chopin Ballade No. 3 — midGard Phase B musical surface.
+ * Chopin Ballade helpers — verification + legacy layout constants.
+ * Musical authority is Song seed (IndexedDB), not these modules.
  */
 
 export * from './bars';

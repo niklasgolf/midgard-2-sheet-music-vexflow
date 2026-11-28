@@ -1,0 +1,333 @@
+/**
+ * midGard Song document — exactly two top-level properties: header + music.
+ * Music is a JSON-safe projection of VexFlow 5.11.0 EasyScoreCompositionSpec.
+ */
+
+/** Catalogue / library metadata — entirely midGard-owned. */
+export interface SongHeader {
+  /** Document / storage schema evolution. */
+  schemaVersion: number;
+  id: string;
+  title: string;
+  composer: string;
+  opus?: string;
+  compositionNumber?: string;
+  /** midGard is piano-first; typically "piano". */
+  instrument: string;
+  /** ISO-8601 */
+  createdAt: string;
+  modifiedAt: string;
+  keyHint?: string;
+  timeSignatureHint?: string;
+  tempoMarking?: string;
+  dedication?: string;
+  extras?: Record<string, unknown>;
+}
+
+export interface SongSummary {
+  id: string;
+  title: string;
+  composer: string;
+  opus?: string;
+  modifiedAt: string;
+}
+
+/** Staff state — mirrors EasyScoreStaffState. */
+export interface EasyScoreStaffState {
+  clef?: string;
+  key?: string;
+  time?: string;
+  showTimeSignature?: boolean;
+}
+
+/** Typed grace group — mirrors composition.ts GraceGroupSpec (serializable). */
+export interface GraceGroupSpec {
+  side: 'before' | 'after';
+  notes: readonly GracePitchSpec[];
+  slur?: boolean;
+  beam?: boolean;
+}
+
+export interface GracePitchSpec {
+  keys: string[];
+  duration: string;
+  slash?: boolean;
+  clef?: string;
+  stemDirection?: number;
+  accidentals?: readonly { index: number; type: string; cautionary?: boolean }[];
+}
+
+/** JSON-safe StaveNoteStruct subset used in compositions. */
+export interface SerializableStaveNoteStruct {
+  keys?: string[];
+  duration: string;
+  dots?: number;
+  type?: string;
+  clef?: string;
+  stemDirection?: number;
+  autoStem?: boolean;
+  alignCenter?: boolean;
+  octaveShift?: number;
+  strokePx?: number;
+  restLine?: number;
+  heads?: readonly {
+    key: string;
+    fingering?: { finger: string; position: 'above' | 'below' | 'left' | 'right' };
+    accidental?: 'force' | 'cautionary';
+  }[];
+  [key: string]: unknown;
+}
+
+/**
+ * EasyScoreContent without Tickable instances.
+ * One voice uses either a string OR a content array — never both.
+ */
+export type SerializableEasyScoreContent =
+  | string
+  | SerializableStaveNoteStruct
+  | {
+      note: SerializableStaveNoteStruct;
+      id?: string;
+      stave?: string;
+      grace?: GraceGroupSpec;
+    }
+  | { skip: string | { duration: string; dots?: number }; id?: string }
+  | {
+      direction: {
+        text: string;
+        duration?: string;
+        dots?: number;
+        line?: number;
+        align?: 'left' | 'center' | 'right';
+        anchor?: 'beat' | 'start' | 'end';
+        font?: Record<string, unknown>;
+      };
+      id?: string;
+    }
+  | { change: EasyScoreStaffState };
+
+export interface SerializableVoiceSpec {
+  notes: string | readonly SerializableEasyScoreContent[];
+  stem?: 'auto' | 'up' | 'down';
+  autoBeam?: boolean | { groups?: Array<string | { n: number; d: number }>; autoStem?: boolean; beamRests?: boolean };
+  beams?: readonly {
+    start: number;
+    count: number;
+    flatBeams?: boolean;
+    showStemlets?: boolean;
+    frenchBeams?: boolean;
+    feathered?: string;
+  }[];
+  tuplets?: readonly {
+    start: number;
+    count: number;
+    options?: { numNotes?: number; notesOccupied?: number; bracketed?: boolean; ratioed?: boolean; location?: number };
+  }[];
+}
+
+export interface SerializableMeasureSpec extends EasyScoreStaffState {
+  voices: readonly SerializableVoiceSpec[];
+  /** Pickup actual duration (VF semantics). Displayed meter remains time. */
+  span?: string;
+  endBarline?: number | string;
+  instrument?: { name: string; shortName?: string };
+}
+
+export interface SerializableStaveSpec extends EasyScoreStaffState {
+  id: string;
+  name?: string;
+  shortName?: string;
+  kind?: 'stave' | 'tab';
+  spaceAbove?: number;
+  spaceBelow?: number;
+  measures: readonly SerializableMeasureSpec[];
+}
+
+/** Compose-level span (EasyScoreSpanSpec). */
+export type SerializableComposeSpan =
+  | {
+      kind: 'tie';
+      from?: string;
+      to?: string;
+      firstIndexes?: number[];
+      lastIndexes?: number[];
+      text?: string;
+    }
+  | {
+      kind: 'curve';
+      from?: string;
+      to?: string;
+      options?: Record<string, unknown>;
+    }
+  | {
+      kind: 'hairpin';
+      from: string;
+      to: string;
+      type: number;
+      options?: Record<string, unknown>;
+    };
+
+/** Continuous span kinds from continuousspan.ts. */
+export type ContinuousSpanKind =
+  | 'beam'
+  | 'tie'
+  | 'slur'
+  | 'glissando'
+  | 'crescendo'
+  | 'diminuendo'
+  | 'pedal'
+  | 'lyric'
+  | 'hyphen'
+  | 'volta'
+  | 'ottava'
+  | 'trill'
+  | 'tuplet'
+  | 'palmMute';
+
+export interface SerializableContinuousSpan {
+  kind: ContinuousSpanKind;
+  id: string;
+  from: string;
+  to: string;
+  side?: 'above' | 'below';
+  text?: string;
+  fromHead?: number;
+  toHead?: number;
+  pedalStyle?: 'text' | 'bracket';
+  flared?: boolean;
+  wavy?: boolean;
+  halfDashed?: boolean;
+  dashed?: boolean;
+  niente?: boolean;
+  labelFontSize?: number;
+}
+
+export interface SerializableInlineOssia {
+  id: string;
+  at: string;
+  notes: string;
+  clef?: string;
+  label?: string;
+  scale?: number;
+  side?: 'above' | 'below';
+  beam?: boolean;
+  /** midGard: ornament/articulation data for ossia notes (not in VF InlineOssia). */
+  noteMarks?: readonly { noteIndex: number; kind: 'ornament' | 'articulation'; type: string; position?: string }[];
+}
+
+export interface SerializableContinuousOptions {
+  measureNumbers?: boolean;
+  courtesy?: boolean;
+  hideEmptyStaves?: boolean;
+  compressRests?: boolean;
+  independentMeters?: boolean;
+  mode?: 'balanced' | 'greedy';
+  textLanes?: 'system';
+  verticalSpacing?: 'profile' | 'envelope';
+  groups?: readonly { first: string; last: string; type: 'brace' | 'bracket'; barlines?: boolean }[];
+  spans?: readonly SerializableContinuousSpan[];
+  ossias?: readonly SerializableInlineOssia[];
+  tuplets?: readonly {
+    id: string;
+    members: readonly string[];
+    numNotes: number;
+    notesOccupied: number;
+    side?: 'above' | 'below';
+  }[];
+  splitChords?: readonly { id: string; upper: string; lower: string }[];
+  boundaries?: readonly {
+    measure: number;
+    breakBefore?: 'force' | 'keep';
+    rehearsal?: string;
+    repeatStart?: boolean;
+    repeatEnd?: boolean;
+    keepRest?: boolean;
+  }[];
+}
+
+/** Strongly typed note attachments for Spec gaps (Stroke / Tremolo / …). */
+export type NoteAttachment =
+  | {
+      noteId: string;
+      kind: 'stroke';
+      /** VF Stroke.Type name or numeric code. */
+      strokeType: 'ARPEGGIO_DIRECTIONLESS' | 'ARPEGGIO_UP' | 'ARPEGGIO_DOWN' | 'ROLL_UP' | 'ROLL_DOWN' | number;
+      allVoices?: boolean;
+      headIndex?: number;
+    }
+  | {
+      noteId: string;
+      kind: 'tremolo';
+      strokes: number;
+      headIndex?: number;
+    }
+  | {
+      noteId: string;
+      kind: 'fingering';
+      finger: string;
+      position: 'above' | 'below' | 'left' | 'right';
+      headIndex?: number;
+    }
+  | {
+      noteId: string;
+      kind: 'articulation';
+      type: string;
+      position?: 'above' | 'below';
+      headIndex?: number;
+    }
+  | {
+      noteId: string;
+      kind: 'ornament';
+      type: string;
+      position?: string;
+      auxiliaryPitch?: string;
+      headIndex?: number;
+    }
+  | {
+      noteId: string;
+      kind: 'dynamic';
+      text: string;
+      position?: 'above' | 'below';
+    }
+  | {
+      noteId: string;
+      kind: 'expression';
+      text: string;
+      position?: 'above' | 'below';
+      italic?: boolean;
+    };
+
+export interface SerializableCompositionSpec {
+  staves: readonly SerializableStaveSpec[];
+  continuous?: SerializableContinuousOptions;
+  spans?: readonly SerializableComposeSpan[];
+  stemPolicy?: 'active-voices';
+  accidentals?: 'literal' | 'key-aware';
+  graceAccidentals?: 'explicit' | 'ordered';
+  signatures?: 'changes' | 'every-measure';
+  crossMeasureSpans?: 'reject' | 'manual';
+  noteAttachments?: readonly NoteAttachment[];
+  sheet?: Record<string, unknown>;
+  system?: Record<string, unknown>;
+}
+
+export type Measure0Policy =
+  | { kind: 'signatures-only' }
+  | {
+      kind: 'anacrusis';
+      /** Index into each stave’s measures array (default 0). Duration = that measure’s span. */
+      compositionMeasureIndex?: number;
+    };
+
+export interface SongMusic {
+  composition: SerializableCompositionSpec;
+  measure0: Measure0Policy;
+}
+
+/** Exactly two top-level properties. */
+export interface Song {
+  header: SongHeader;
+  music: SongMusic;
+}
+
+export const SONG_SCHEMA_VERSION = 1;
