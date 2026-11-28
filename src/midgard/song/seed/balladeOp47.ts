@@ -115,8 +115,11 @@ function compileVoice(
       autoBeam: flourish ? false : { groups: [{ n: 3, d: 8 }] },
     };
     if (flourish) {
-      voice.tuplets = [{ start: 2, count: 7, options: { numNotes: 7, notesOccupied: 5 } }];
-      voice.beams = [{ start: 2, count: 7 }];
+      // VF makeVoice(flourish): Tuplet(notes.slice(2), { numNotes: 7, notesOccupied: 5 })
+      // — all timed events from index 2 through the end (8 events), ratio 7:5.
+      voice.tuplets = [{ start: 2, count: 8, options: { numNotes: 7, notesOccupied: 5 } }];
+      voice.beams = [{ start: 2, count: 8 }];
+      voice.stemOverrides = [{ index: 0, direction: 'down' }];
     }
     return voice;
   }
@@ -128,10 +131,12 @@ function compileVoice(
     autoBeam: flourish ? false : { groups: [{ n: 3, d: 8 }] },
   };
   if (flourish) {
-    // Bar 14 RH: tuplet on notes.slice(2) — 7 notes in place of 5 sixteenths/32nds region.
-    voice.tuplets = [{ start: 2, count: 7, options: { numNotes: 7, notesOccupied: 5 } }];
-    voice.beams = [{ start: 2, count: 7 }];
+    // Bar 14 RH: VF uses notes.slice(2) (8 events) with display/tick ratio 7:5.
+    voice.tuplets = [{ start: 2, count: 8, options: { numNotes: 7, notesOccupied: 5 } }];
+    voice.beams = [{ start: 2, count: 8 }];
     voice.autoBeam = false;
+    // VF: notes[0].setStemDirection(-1) while the voice stem remains up for the run.
+    voice.stemOverrides = [{ index: 0, direction: 'down' }];
   }
   return voice;
 }
@@ -338,7 +343,7 @@ export const BALLADE_CONVERSION_CHECKLIST: Array<{ item: string; status: 'comple
   { item: 'Mid-measure clef (;treble;)', status: 'complete', notes: 'Preserved in EasyScore strings / {change}' },
   { item: 'Quiet rests → skip', status: 'complete', notes: 'Typed skip with same duration + id' },
   { item: 'Stem directions', status: 'complete', notes: 'voice.stem from Ballade makeVoice rules' },
-  { item: 'Beaming / bar-14 tuplet', status: 'complete', notes: 'autoBeam groups 3/8; flourish tuplets+beams' },
+  { item: 'Beaming / bar-14 tuplet', status: 'complete', notes: 'VF slice(2) = 8 events @ 7:5; stemOverrides first down; explicit beam' },
   { item: 'Slurs / ties', status: 'complete', notes: 'continuous.spans; system-break partial ties → logical ties' },
   { item: 'Grace notes', status: 'complete', notes: 'Typed grace on host notes (bars 3, 22)' },
   { item: 'Fingerings', status: 'complete', notes: 'noteAttachments fingering' },

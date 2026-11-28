@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase C2
- * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M12 (two Song rows).
+ * midGard Sheet Music v2 — Phase C3
+ * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M16 (three Song rows).
  */
 
 import './style.css';
@@ -528,13 +528,15 @@ async function renderSong(
   measuresRoot.innerHTML = '';
   const canvasesBefore = countCanvases();
 
-  const maxOrdinary = 12;
+  const maxOrdinary = 16;
   const engraved = engraveSong(song, { parent: measuresRoot, maxOrdinaryMeasure: maxOrdinary });
-  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..12
+  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..16
   const m0 = engraved.measures[0];
   const m1 = engraved.measures[1];
   const m6 = engraved.measures[6];
   const m9 = engraved.measures[9];
+  const m13 = engraved.measures[13];
+  const m14 = engraved.measures[14];
 
   const rows = measuresRoot.querySelectorAll(':scope > .measures-row');
   const measureDivs = measuresRoot.querySelectorAll('.measure');
@@ -556,12 +558,13 @@ async function renderSong(
       : `fail: expected row counts [${expectedCounts.join(',')}], found rows=${rows.length} counts=[${rowCounts.join(',')}]`
   );
   results.push(
-    rows.length === 2 && rowCounts[0] === 7 && rowCounts[1] === 6
-      ? 'ok: two Song rows — M0–M6 and M7–M12'
-      : `fail: expected rows 7+6, got rows=${rows.length} counts=[${rowCounts.join(',')}]`
+    rows.length === 3 && rowCounts[0] === 7 && rowCounts[1] === 6 && rowCounts[2] === 4
+      ? 'ok: three Song rows — M0–M6, M7–M12, M13–M16'
+      : `fail: expected rows 7+6+4, got rows=${rows.length} counts=[${rowCounts.join(',')}]`
   );
   const firstRowNums = rows[0]?.getAttribute('data-measure-numbers');
   const secondRowNums = rows[1]?.getAttribute('data-measure-numbers');
+  const thirdRowNums = rows[2]?.getAttribute('data-measure-numbers');
   results.push(
     firstRowNums === '0,1,2,3,4,5,6'
       ? 'ok: first measures-row data-measure-numbers=0,1,2,3,4,5,6'
@@ -571,6 +574,11 @@ async function renderSong(
     secondRowNums === '7,8,9,10,11,12'
       ? 'ok: second measures-row data-measure-numbers=7,8,9,10,11,12'
       : `fail: second row measure numbers ${secondRowNums}`
+  );
+  results.push(
+    thirdRowNums === '13,14,15,16'
+      ? 'ok: third measures-row data-measure-numbers=13,14,15,16'
+      : `fail: third row measure numbers ${thirdRowNums}`
   );
 
   const appEl = document.querySelector<HTMLElement>('#app');
@@ -777,6 +785,97 @@ async function renderSong(
       : 'fail: missing stored slur/tie spans touching Measures 7–12'
   );
 
+  // C3 — third row: M13 mid-clef, M14 7:5 tuplet, M15–M16 octaves/pedals/dynamics.
+  const bass13 = song.music.composition.staves.find((s) => s.id === 'bass')?.measures[12];
+  const m13BassNotes = bass13?.voices[0]?.notes;
+  results.push(
+    typeof m13BassNotes === 'string' && /;treble;/.test(m13BassNotes)
+      ? 'ok: Measure 13 LH stores mid-measure ;treble; clef change in Song'
+      : 'fail: Measure 13 LH missing ;treble; in stored composition'
+  );
+  results.push(
+    (m13?.voices?.length ?? 0) === 2
+      ? `ok: Measure 13 has RH+LH (voices=${m13?.voices?.length})`
+      : `fail: Measure 13 voice count ${m13?.voices?.length}`
+  );
+
+  const treble14 = song.music.composition.staves.find((s) => s.id === 'treble')?.measures[13];
+  const m14Voice = treble14?.voices[0];
+  const m14Tuplet = m14Voice?.tuplets?.[0];
+  results.push(
+    m14Tuplet?.start === 2 &&
+      m14Tuplet.count === 8 &&
+      m14Tuplet.options?.numNotes === 7 &&
+      m14Tuplet.options?.notesOccupied === 5
+      ? 'ok: Measure 14 RH stores VF-accurate 7:5 tuplet over 8 timed events (start=2)'
+      : `fail: Measure 14 tuplet spec ${JSON.stringify(m14Tuplet)}`
+  );
+  results.push(
+    m14Voice?.beams?.[0]?.start === 2 && m14Voice.beams[0].count === 8
+      ? 'ok: Measure 14 RH stores explicit beam over the 8 tuplet members'
+      : `fail: Measure 14 beam spec ${JSON.stringify(m14Voice?.beams)}`
+  );
+  results.push(
+    m14Voice?.stemOverrides?.some((o) => o.index === 0 && o.direction === 'down')
+      ? 'ok: Measure 14 RH stores stem-down override on first octave (VF flourish)'
+      : 'fail: Measure 14 missing stemOverrides[0]=down'
+  );
+  const m14Ids = m14?.noteIds ?? [];
+  results.push(
+    m14Ids.length >= 10
+      ? `ok: Measure 14 exposes ${m14Ids.length} stable note IDs (incl. flourish)`
+      : `fail: Measure 14 note ID count ${m14Ids.length}`
+  );
+  // Tuplet members: indices 2..9 → r14-0-2 … r14-0-9
+  const m14TupletIds = [2, 3, 4, 5, 6, 7, 8, 9].map((i) => `r14-0-${i}`);
+  results.push(
+    m14TupletIds.every((id) => m14Ids.includes(id))
+      ? 'ok: Measure 14 tuplet member note IDs r14-0-2…r14-0-9 present'
+      : `fail: Measure 14 missing tuplet IDs (have ${m14Ids.filter((id) => id.startsWith('r14-')).join(',')})`
+  );
+  results.push(
+    m14?.durationTicks === 12288
+      ? 'ok: Measure 14 RH voice duration is a complete 6/8 bar (12288 ticks) with 7:5 tuplet math'
+      : `fail: Measure 14 durationTicks=${m14?.durationTicks} (expected 12288)`
+  );
+  const m14Svg = m14?.host.getSvg();
+  const m14HasTupletGlyph = !!m14Svg && (
+    m14Svg.innerHTML.includes('tuplet') ||
+    [...m14Svg.querySelectorAll('text,g')].some((el) => {
+      const t = (el.textContent ?? '') + (el.getAttribute('class') ?? '');
+      return /7|5|tuplet/i.test(t);
+    })
+  );
+  results.push(
+    m14HasTupletGlyph
+      ? 'ok: Measure 14 SVG includes tuplet ratio graphics'
+      : 'fail: Measure 14 SVG missing visible tuplet ratio'
+  );
+
+  const row3Pedals = (song.music.composition.continuous?.spans ?? []).filter(
+    (s) => s.kind === 'pedal' && barFromNoteId(s.from) >= 13 && barFromNoteId(s.from) <= 16
+  );
+  results.push(
+    row3Pedals.length === 4
+      ? 'ok: Measures 13–16 pedal spans present in Song (4)'
+      : `fail: expected 4 pedals in M13–M16, found ${row3Pedals.length}`
+  );
+  const row3Dynamics = (song.music.composition.noteAttachments ?? []).filter(
+    (a) =>
+      a.kind === 'dynamic' &&
+      (a.noteId.startsWith('r13-') || a.noteId.startsWith('r14-') || a.noteId.startsWith('r15-'))
+  );
+  results.push(
+    row3Dynamics.length >= 3
+      ? `ok: Measures 13–15 dynamic attachments present (${row3Dynamics.map((d) => (d as { text: string }).text).join(', ')})`
+      : 'fail: missing f / meno f / p dynamics for M13–M15'
+  );
+  results.push(
+    (engraved.measures[15]?.noteIds ?? []).includes('r15-0-0')
+      ? 'ok: Measure 15 includes arpeggio host note r15-0-0'
+      : 'fail: Measure 15 missing r15-0-0'
+  );
+
   // Graphical bounds: every measure SVG must fully contain its own ink.
   const frameExpectation = preferredMode === 'analysis' ? 'analysis' : 'sheet';
   for (const m of engraved.measures) {
@@ -850,10 +949,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase C2 — Measures 0–12 from IndexedDB (Chopin Ballade No. 3 opening).
-        Two rows from Song.header.measureRows (M0–M6 · M7–M12).
+        Phase C3 — Measures 0–16 from IndexedDB (Chopin Ballade No. 3 opening).
+        Three rows from Song.header.measureRows (M0–M6 · M7–M12 · M13–M16).
       </p>
-      <span class="phase-badge">Phase C2 · M0–M12 · SVG only</span>
+      <span class="phase-badge">Phase C3 · M0–M16 · SVG only</span>
     </header>
     <div id="library"></div>
     <div id="sheet" class="sheet" aria-label="Selected song measures">

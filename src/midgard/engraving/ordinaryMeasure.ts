@@ -183,12 +183,17 @@ function makeVoiceFromSpec(
       ? buildNotesFromString(score, factory, spec.notes, clef, stem)
       : buildNotesFromContent(score, factory, spec.notes, clef, stem);
 
+  // Tuplets must be attached before the voice is created so tick multipliers apply
+  // (VF EasyScore: create tuplets before inserting notes into a voice).
   if (spec.tuplets) {
     for (const t of spec.tuplets) {
       const members = built.notes.slice(t.start, t.start + t.count);
-      if (members.length === t.count) {
-        score.tuplet(members, t.options);
+      if (members.length !== t.count) {
+        throw new Error(
+          `Tuplet expects ${t.count} notes from index ${t.start}, found ${members.length}`
+        );
       }
+      score.tuplet(members, t.options);
     }
   }
 
@@ -217,9 +222,20 @@ function makeVoiceFromSpec(
   // (including after an inline treble clef). Driven by stored stem='up' + low pitch,
   // not by Ballade bar numbers.
   applyLowBassEntranceStem(clef, stem, built.notes);
+  applyStemOverrides(spec, built.notes);
 
   const voice = score.voice(built.items, { time: timeSignature });
   return { notes: built.notes, voice };
+}
+
+/** Apply per-note stem direction/length overrides from the Song voice spec. */
+function applyStemOverrides(spec: SerializableVoiceSpec, notes: StemmableNote[]): void {
+  for (const override of spec.stemOverrides ?? []) {
+    const note = notes[override.index];
+    if (!note || !isStaveNote(note)) continue;
+    note.setStemDirection(override.direction === 'up' ? Stem.UP : Stem.DOWN);
+    if (override.length !== undefined) note.setStemLength(override.length);
+  }
 }
 
 /** True when a voice string/content inserts a mid-measure treble clef. */

@@ -115,6 +115,15 @@ export type SerializableEasyScoreContent =
 export interface SerializableVoiceSpec {
   notes: string | readonly SerializableEasyScoreContent[];
   stem?: 'auto' | 'up' | 'down';
+  /**
+   * Per-note stem overrides applied after EasyScore builds the voice
+   * (e.g. Ballade M14 flourish: voice stem up, first octave stems down).
+   */
+  stemOverrides?: readonly {
+    index: number;
+    direction: 'up' | 'down';
+    length?: number;
+  }[];
   autoBeam?: boolean | { groups?: Array<string | { n: number; d: number }>; autoStem?: boolean; beamRests?: boolean };
   beams?: readonly {
     start: number;
@@ -124,6 +133,10 @@ export interface SerializableVoiceSpec {
     frenchBeams?: boolean;
     feathered?: string;
   }[];
+  /**
+   * Local tuplets: `start`/`count` select timed notes; `options.numNotes`:`options.notesOccupied`
+   * is the rational ratio applied to each member’s ticks (VF Tuplet).
+   */
   tuplets?: readonly {
     start: number;
     count: number;

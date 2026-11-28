@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase C2 complete — second musical row (Measures 0–12).  
+**Status:** Phase C3 complete — third musical row (Measures 0–16), including M14 7:5 tuplet.  
 **Date:** 2026-11-28  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -9,7 +9,8 @@
 **Phase C1.1 detail:** See `PHASE-C1.1-REPORT.md`  
 **Measure row layout:** See `PHASE-MEASURE-ROWS-REPORT.md`  
 **Phase C1.2 detail:** See `PHASE-C1.2-REPORT.md`  
-**Phase C2 detail:** See `PHASE-C2-REPORT.md`
+**Phase C2 detail:** See `PHASE-C2-REPORT.md`  
+**Phase C3 detail:** See `PHASE-C3-REPORT.md`
 
 ---
 
@@ -460,7 +461,7 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 | **Measure rows** | Permanent `Song.header.measureRows` layout; Ballade page-1 systems from VF 5.11.0; remove hardcoded 3/row | **Done** — see `PHASE-MEASURE-ROWS-REPORT.md` |
 | **C1.2** | Measure 6 — complete first Song row (M0–M6) | **Done** — see `PHASE-C1.2-REPORT.md` |
 | **C2** | Measures 7–12 — mid-measure clefs, short bass stems, pedals, articulations/dynamics | **Done** — see `PHASE-C2-REPORT.md` |
-| C3 | Measures 13–16 — tuplet (14), clef returns | Not started |
+| **C3** | Measures 13–16 — M14 7:5 tuplet, mid-clef M13, pedals/dynamics | **Done** — see `PHASE-C3-REPORT.md` |
 | C4 | Measures 17–20 — multi-voice patterns | Not started |
 | C5 | Measures 21–24 — graces / octaves as required | Not started |
 
@@ -474,7 +475,7 @@ Ballade Op. 47 opening page (VF 5.11.0 systems + midGard Measure 0):
 [[0,1,2,3,4,5,6], [7..12], [13..16], [17..20], [21..24]]
 ```
 
-The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C2 completes the first two rows (M0–M12)**.
+The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C3 completes the first three rows (M0–M16)**.
 
 ### Phase D — Deferred (explicitly later)
 
@@ -523,15 +524,16 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Database-driven measure rows** — `header.measureRows`; Ballade VF page systems  
 - [x] **Phase C1.2** — Measure 6; first Song row complete (M0–M6)  
 - [x] **Phase C2** — Measures 7–12; second Song row complete (M0–M12)  
-- [ ] **Phase C remainder** — Measures 13–24 from stored Song  
+- [x] **Phase C3** — Measures 13–16; third Song row + general 7:5 tuplet (M0–M16)  
+- [ ] **Phase C remainder** — Measures 17–24 from stored Song  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **C2** is ready for visual review (`PHASE-C2-REPORT.md`).  
-Confirm Measures **0–12** in two rows (M0–M6 · M7–M12) before approving C3 (Measures 13–16).
+Phase **C3** is ready for visual review (`PHASE-C3-REPORT.md`).  
+Confirm Measures **0–16** in three rows (including Measure 14’s 7:5 tuplet) before approving C4.
 
 ---
 
