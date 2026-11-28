@@ -7,6 +7,7 @@
  * in place — records are copied, the store is recreated, nothing is silently wiped.
  */
 
+import { migrateSongDocument, songNeedsMigration } from './migrateSong';
 import { cloneSong } from './serialize';
 import { buildBalladeSong, BALLADE_SONG_ID } from './seed/balladeOp47';
 import type { SongRepository } from './repository';
@@ -232,11 +233,18 @@ export class IndexedDbSongRepository implements SongRepository {
     await reqToPromise(tx.objectStore(STORE).delete(id));
   }
 
-  /** Idempotent seed — never overwrites an existing Ballade (or any seeded id). */
+  /**
+   * Idempotent seed — never overwrites musical content or user catalogue edits.
+   * Safely migrates an existing Ballade document to include header.measureRows.
+   */
   async ensureSeeded(): Promise<void> {
     const existing = await this.get(BALLADE_SONG_ID);
     if (!existing) {
       await this.create(buildBalladeSong());
+      return;
+    }
+    if (songNeedsMigration(existing)) {
+      await this.update(migrateSongDocument(existing));
     }
   }
 }

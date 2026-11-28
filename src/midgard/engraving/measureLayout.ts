@@ -1,32 +1,43 @@
 /**
- * Development layout: exactly three measure DIVs per row (HTML wrappers only).
+ * HTML measure-row layout driven by Song.header.measureRows.
  * ONE MEASURE = ONE DIV = ONE SVG remains unchanged.
  */
 
-/** Fixed development standard — not responsive to viewport width. */
-export const MEASURES_PER_ROW = 3;
-
 /**
- * Re-parent measure DIVs into `.measures-row` groups of MEASURES_PER_ROW.
- * Last row may contain fewer than three when measures remain.
+ * Re-parent measure DIVs into `.measures-row` groups according to an active row plan.
+ * `rowPlan` should already be filtered to engraved measure numbers only.
  */
 export function layoutMeasureRows(
   container: HTMLElement,
-  measureElements: HTMLElement[],
-  perRow: number = MEASURES_PER_ROW
+  rowPlan: number[][],
+  measureByNumber: Map<number, HTMLElement>
 ): HTMLElement[] {
   container.replaceChildren();
   const rows: HTMLElement[] = [];
-  for (let i = 0; i < measureElements.length; i += perRow) {
+
+  for (const numbers of rowPlan) {
     const row = document.createElement('div');
     row.className = 'measures-row';
     row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', `Measures ${i}–${Math.min(i + perRow - 1, measureElements.length - 1)}`);
-    for (const el of measureElements.slice(i, i + perRow)) {
+    const first = numbers[0];
+    const last = numbers[numbers.length - 1];
+    row.setAttribute(
+      'aria-label',
+      numbers.length === 1 ? `Measure ${first}` : `Measures ${first}–${last}`
+    );
+    row.dataset.measureNumbers = numbers.join(',');
+
+    for (const n of numbers) {
+      const el = measureByNumber.get(n);
+      if (!el) {
+        throw new Error(`layoutMeasureRows: missing measure element for ${n}`);
+      }
       row.appendChild(el);
     }
+
     container.appendChild(row);
     rows.push(row);
   }
+
   return rows;
 }

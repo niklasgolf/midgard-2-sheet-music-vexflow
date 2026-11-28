@@ -1,3 +1,4 @@
+import { migrateSongDocument, songNeedsMigration } from './migrateSong';
 import { cloneSong } from './serialize';
 import { buildBalladeSong, BALLADE_SONG_ID } from './seed/balladeOp47';
 import type { SongRepository } from './repository';
@@ -52,8 +53,13 @@ export class MemorySongRepository implements SongRepository {
   }
 
   async ensureSeeded(): Promise<void> {
-    if (!this.songs.has(BALLADE_SONG_ID)) {
+    const existing = this.songs.get(BALLADE_SONG_ID);
+    if (!existing) {
       await this.create(buildBalladeSong());
+      return;
+    }
+    if (songNeedsMigration(existing)) {
+      await this.update(migrateSongDocument(existing));
     }
   }
 }

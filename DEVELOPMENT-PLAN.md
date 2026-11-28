@@ -1,11 +1,13 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase C0 complete (Song DB + Ballade seed + M0/M1 from repository).  
-**Date:** 2026-11-28 (Phase C0)  
+**Status:** Phase C1.1 complete + database-driven `header.measureRows` layout standard.  
+**Date:** 2026-11-28  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Fidelity before innovation  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
 **Phase B detail:** See `PHASE-B-REPORT.md`  
-**Phase C0 detail:** See `PHASE-C0-REPORT.md` / `PHASE-C0-PLAN.md`
+**Phase C0 detail:** See `PHASE-C0-REPORT.md` / `PHASE-C0-PLAN.md`  
+**Phase C1.1 detail:** See `PHASE-C1.1-REPORT.md`  
+**Measure row layout:** See `PHASE-MEASURE-ROWS-REPORT.md`
 
 ---
 
@@ -102,6 +104,7 @@ Rules:
 - **No** single page-sized SVG for the whole song/system/page.
 - **No** shared SVG overlays spanning measures.
 - Independent rendering does **not** mean repeating clefs/key/time on every ordinary measure — see **Measure 0** (§2.3). Knowing context ≠ displaying it.
+- **Row membership** is declared per Song in `header.measureRows` (HTML `.measures-row` groups only). See `PHASE-MEASURE-ROWS-REPORT.md`.
 
 ### 2.3 Measure 0 — every song’s graphical introduction
 
@@ -437,12 +440,25 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 
 | Step | Goal | Status |
 |------|------|--------|
-| **C1.1** | Engrave Measures 0–5 (2×3 layout) + intra-measure decorations (fingerings, stroke, hairpins, grace, M3 ossia) from stored Song | **Done** — see `PHASE-C1.1-REPORT.md` |
-| C1.2 | Measure 6 (complete first-system peers) | Not started |
+| **C1.1** | Engrave Measures 0–5 + intra-measure decorations (fingerings, stroke, hairpins, grace, M3 ossia) from stored Song | **Done** — see `PHASE-C1.1-REPORT.md` |
+| **Measure rows** | Permanent `Song.header.measureRows` layout; Ballade page-1 systems from VF 5.11.0; remove hardcoded 3/row | **Done** — see `PHASE-MEASURE-ROWS-REPORT.md` |
+| C1.2 | Measure 6 (complete first Song row / first VF system peers) | Not started |
 | C2 | Measures 7–12 — mid-measure clefs, stem heuristics, etc. | Not started |
 | C3 | Measures 13–16 — tuplet (14), clef returns | Not started |
 | C4 | Measures 17–20 — multi-voice patterns | Not started |
 | C5 | Measures 21–24 — graces / octaves as required | Not started |
+
+#### Permanent layout standard — `header.measureRows`
+
+Every Song declares its HTML row structure in **`Song.header.measureRows: number[][]`** (presentation, not music).
+
+Ballade Op. 47 opening page (VF 5.11.0 systems + midGard Measure 0):
+
+```text
+[[0,1,2,3,4,5,6], [7..12], [13..16], [17..20], [21..24]]
+```
+
+The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — currently M0–M5 share the first row.
 
 ### Phase D — Deferred (explicitly later)
 
@@ -488,6 +504,7 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 - [x] **Phase C0** — Song DB, Ballade seed, general engraver M0+M1, Song Library  
 - [x] No VexFlow npm package; no runtime imports from `reference/`  
 - [x] **Phase C1.1** — Engrave Measures 0–5 + intra-measure decorations (incl. M3 ossia)  
+- [x] **Database-driven measure rows** — `header.measureRows`; Ballade VF page systems; M0–M5 in first row  
 - [ ] **Phase C1 remainder** — Measures 6–24 from stored Song  
 - [ ] **Phase D** — Cross-measure graphics / page layout / Convex / editor  
 
@@ -495,7 +512,8 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 
 ## 13. Approval ask
 
-Phase **C1.1** is complete. Please review `PHASE-C1.1-REPORT.md` and the on-screen Measures 0–5 before approving further C1 work (Measure 6+).
+Database-driven measure row layout is ready for visual review (`PHASE-MEASURE-ROWS-REPORT.md`).  
+Measures 0–5 should appear in a **single first row**. Do not start C1.2 (Measure 6) until approved.
 
 ---
 

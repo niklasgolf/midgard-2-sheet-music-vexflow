@@ -3,6 +3,7 @@
  * ONE MEASURE = ONE DIV = ONE SVG. No ContinuousLayout page reflow.
  */
 
+import { activeMeasureRows } from '../song/measureRows';
 import type { Song } from '../song/types';
 import type { MeasureHost, Voice } from '../engine';
 import { MEASURE_0_DISPLAY, ORDINARY_MEASURE_DISPLAY, type MeasureContext } from './context';
@@ -13,7 +14,7 @@ import {
   ordinaryMeasureEdgeWidthHint,
   spaceBetweenStaves,
 } from './fromComposition';
-import { layoutMeasureRows, MEASURES_PER_ROW } from './measureLayout';
+import { layoutMeasureRows } from './measureLayout';
 import { renderSignaturesMeasure0 } from './measure0';
 import { renderOrdinaryMeasure } from './ordinaryMeasure';
 import { alignMeasureRowVertically } from './rowStaffAlignment';
@@ -128,8 +129,22 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
       m.height = fitted.height;
     }
 
-    for (let i = 0; i < measures.length; i += MEASURES_PER_ROW) {
-      const row = measures.slice(i, i + MEASURES_PER_ROW);
+    const measureByNumber = new Map(measures.map((m) => [m.measureNumber, m]));
+    const rowPlan = song.header.measureRows;
+    if (!Array.isArray(rowPlan) || rowPlan.length === 0) {
+      throw new Error(`Song "${song.header.id}" is missing header.measureRows`);
+    }
+    const activeRows = activeMeasureRows(
+      rowPlan,
+      measures.map((m) => m.measureNumber)
+    );
+
+    for (const numbers of activeRows) {
+      const row = numbers.map((n) => {
+        const m = measureByNumber.get(n);
+        if (!m) throw new Error(`Missing engraved measure ${n} for row alignment`);
+        return m;
+      });
       alignMeasureRowVertically(
         row.map((m) => m.host),
         4
@@ -142,7 +157,8 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
 
     layoutMeasureRows(
       options.parent,
-      measures.map((m) => m.host.element)
+      activeRows,
+      new Map(measures.map((m) => [m.measureNumber, m.host.element]))
     );
   } finally {
     staging.remove();

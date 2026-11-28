@@ -21,6 +21,12 @@ export interface SongHeader {
   timeSignatureHint?: string;
   tempoMarking?: string;
   dedication?: string;
+  /**
+   * Presentation layout: which measure numbers share each HTML row.
+   * Measure 0 (signatures) is included when present. Not musical data.
+   * Example Ballade page 1: [[0..6],[7..12],[13..16],[17..20],[21..24]].
+   */
+  measureRows: number[][];
   extras?: Record<string, unknown>;
 }
 
@@ -330,4 +336,5 @@ export interface Song {
   music: SongMusic;
 }
 
-export const SONG_SCHEMA_VERSION = 1;
+/** v2: required `header.measureRows` (database-driven row layout). */
+export const SONG_SCHEMA_VERSION = 2;

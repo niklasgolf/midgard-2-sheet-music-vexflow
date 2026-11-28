@@ -113,7 +113,7 @@ header p {
   width: max-content;
 }
 
-/* Exactly three measures per row (fewer only when remainder). No wrap, no equal columns. */
+/* Variable-length rows from Song.header.measureRows. No wrap, no equal columns. */
 .measures-row {
   display: flex;
   flex-wrap: nowrap;

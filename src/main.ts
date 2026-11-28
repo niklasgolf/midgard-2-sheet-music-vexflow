@@ -9,20 +9,23 @@ import {
   checkMeasureSvgContainsInk,
   checkRowStaffAlignment,
   engraveSong,
-  MEASURES_PER_ROW,
 } from './midgard/engraving';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
+  BALLADE_MEASURE_ROWS,
   DB_VERSION,
   IndexedDbSongRepository,
   MemorySongRepository,
   REQUIRED_KEY_PATH,
+  SONG_SCHEMA_VERSION,
+  activeMeasureRows,
   buildSyntheticTestSong,
   cloneSong,
   inspectSongsStore,
   songToJson,
   songFromJson,
+  validateMeasureRows,
   validateSong,
   type Song,
   type SongRepository,
@@ -264,9 +267,28 @@ async function verifyRepository(repo: SongRepository, ballade: Song): Promise<st
       : `fail: Song keys=${keys.join(',')}`
   );
   out.push(
-    typeof ballade.header.schemaVersion === 'number' && !('schemaVersion' in (ballade as object))
-      ? `ok: schemaVersion=${ballade.header.schemaVersion} inside header`
-      : 'fail: schemaVersion not solely inside header'
+    typeof ballade.header.schemaVersion === 'number' &&
+      ballade.header.schemaVersion >= SONG_SCHEMA_VERSION &&
+      !('schemaVersion' in (ballade as object))
+      ? `ok: schemaVersion=${ballade.header.schemaVersion} inside header (≥${SONG_SCHEMA_VERSION})`
+      : 'fail: schemaVersion not solely inside header or below current schema'
+  );
+
+  const rowIssues = validateMeasureRows(ballade.header.measureRows, 24);
+  out.push(
+    rowIssues.length === 0
+      ? 'ok: header.measureRows lists measures 0–24 exactly once in chronological order'
+      : `fail: measureRows ${rowIssues.map((i) => i.message).join('; ')}`
+  );
+  out.push(
+    JSON.stringify(ballade.header.measureRows) === JSON.stringify(BALLADE_MEASURE_ROWS)
+      ? 'ok: Ballade measureRows matches VF 5.11.0 page systems + Measure 0'
+      : `fail: Ballade measureRows ${JSON.stringify(ballade.header.measureRows)}`
+  );
+  out.push(
+    ballade.header.measureRows.map((r) => r.length).join(',') === '7,6,4,4,4'
+      ? 'ok: Ballade row lengths are 7 / 6 / 4 / 4 / 4'
+      : `fail: Ballade row lengths ${ballade.header.measureRows.map((r) => r.length).join(',')}`
   );
 
   if (repo instanceof IndexedDbSongRepository) {
@@ -339,8 +361,15 @@ async function verifyRepository(repo: SongRepository, ballade: Song): Promise<st
       ? 'ok: ensureSeeded does not overwrite user edits'
       : `fail: seed overwrote title to ${after?.header.title}`
   );
+  out.push(
+    after?.header.measureRows &&
+      JSON.stringify(after.header.measureRows) === JSON.stringify(BALLADE_MEASURE_ROWS)
+      ? 'ok: measureRows migration preserves layout while keeping user title edits'
+      : 'fail: measureRows missing or altered after ensureSeeded with user edits'
+  );
   // Restore canonical seed title for display (user asked seed not overwrite — we verified; restore for UI).
   edited.header.title = ballade.header.title;
+  edited.header.measureRows = BALLADE_MEASURE_ROWS.map((row) => [...row]);
   await repo.update(edited);
 
   // Synthetic fixture — not persisted as library entry.
@@ -511,14 +540,28 @@ async function renderSong(
       ? `ok: exactly ${expectedHosts} musical measure containers (M0–M${maxOrdinary})`
       : `fail: expected ${expectedHosts} measure containers, found ${measureDivs.length}`
   );
+  const expectedActiveRows = activeMeasureRows(
+    song.header.measureRows,
+    engraved.measures.map((m) => m.measureNumber)
+  );
+  const rowCounts = [...rows].map((r) => r.querySelectorAll(':scope > .measure').length);
+  const expectedCounts = expectedActiveRows.map((r) => r.length);
   results.push(
-    rows.length === 2 &&
-      rows[0].querySelectorAll(':scope > .measure').length === 3 &&
-      rows[1].querySelectorAll(':scope > .measure').length === 3
-      ? `ok: development layout uses ${MEASURES_PER_ROW}/row (row1 M0–M2, row2 M3–M5)`
-      : `fail: expected 2 rows of 3, found rows=${rows.length} counts=${[...rows]
-          .map((r) => r.querySelectorAll(':scope > .measure').length)
-          .join(',')}`
+    rows.length === expectedActiveRows.length &&
+      rowCounts.every((c, i) => c === expectedCounts[i])
+      ? `ok: layout follows header.measureRows for engraved measures (rows=${rowCounts.join('+')}; plan truncated from ${song.header.measureRows.map((r) => r.length).join('+')})`
+      : `fail: expected row counts [${expectedCounts.join(',')}], found rows=${rows.length} counts=[${rowCounts.join(',')}]`
+  );
+  results.push(
+    rows.length === 1 && rowCounts[0] === 6
+      ? 'ok: partial render places M0–M5 together in the first Song row'
+      : `fail: expected single first-row of 6 for M0–M5, got rows=${rows.length} counts=[${rowCounts.join(',')}]`
+  );
+  const firstRowNums = rows[0]?.getAttribute('data-measure-numbers');
+  results.push(
+    firstRowNums === '0,1,2,3,4,5'
+      ? 'ok: first measures-row data-measure-numbers=0,1,2,3,4,5'
+      : `fail: first row measure numbers ${firstRowNums}`
   );
 
   const appEl = document.querySelector<HTMLElement>('#app');

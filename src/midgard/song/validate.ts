@@ -2,6 +2,7 @@
  * Structural validation for Song documents (header + music).
  */
 
+import { maxOrdinaryMeasureInSong, validateMeasureRows } from './measureRows';
 import type {
   NoteAttachment,
   SerializableCompositionSpec,
@@ -147,6 +148,14 @@ export function validateSong(song: unknown): ValidationResult {
     if (!s.music.measure0 || (s.music.measure0.kind !== 'signatures-only' && s.music.measure0.kind !== 'anacrusis')) {
       issues.push({ path: 'music.measure0', message: 'measure0.kind must be signatures-only or anacrusis' });
     }
+  }
+
+  // measureRows is presentation layout in the header; validate against composition length.
+  if (s.header && s.music?.composition?.staves?.length) {
+    const maxOrdinary = maxOrdinaryMeasureInSong(s);
+    issues.push(...validateMeasureRows(s.header.measureRows, maxOrdinary));
+  } else if (s.header && !Array.isArray(s.header.measureRows)) {
+    issues.push({ path: 'header.measureRows', message: 'Missing header.measureRows' });
   }
 
   return { ok: issues.length === 0, issues };

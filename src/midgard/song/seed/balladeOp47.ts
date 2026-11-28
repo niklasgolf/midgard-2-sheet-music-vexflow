@@ -32,6 +32,20 @@ import {
 
 export const BALLADE_SONG_ID = 'chopin-ballade-op47-opening';
 
+/**
+ * First printed page systems from VexFlow 5.11.0 `tests/demos/ballade.ts` /
+ * `tests/scores/ballade.js` rows, with midGard Measure 0 prepended to row 1.
+ *
+ * VF ordinary systems: [1–6], [7–12], [13–16], [17–20], [21–24].
+ */
+export const BALLADE_MEASURE_ROWS: number[][] = [
+  [0, 1, 2, 3, 4, 5, 6],
+  [7, 8, 9, 10, 11, 12],
+  [13, 14, 15, 16],
+  [17, 18, 19, 20],
+  [21, 22, 23, 24],
+];
+
 /** Ballade page layout constants (display hints only — not musical authority). */
 export const BALLADE_LAYOUT_HINTS = {
   scale: 1.5,
@@ -302,6 +316,7 @@ export function buildBalladeSong(now = new Date().toISOString()): Song {
       timeSignatureHint: '6/8',
       tempoMarking: 'Allegretto.',
       dedication: 'À Mˡˡᵉ Pauline de Noailles.',
+      measureRows: BALLADE_MEASURE_ROWS.map((row) => [...row]),
       extras: {
         source: 'vexflow-5.11.0/tests/scores/ballade.js',
         excerpt: 'opening-24-measures',
@@ -334,7 +349,8 @@ export const BALLADE_CONVERSION_CHECKLIST: Array<{ item: string; status: 'comple
   { item: 'Dynamics / expression', status: 'complete', notes: 'noteAttachments dynamic/expression' },
   { item: 'Ossia m3', status: 'complete', notes: 'continuous.ossias + mordent mark' },
   { item: 'Title / dedication / tempo', status: 'complete', notes: 'header fields' },
-  { item: 'Page rows/edges/scale Y', status: 'excluded', notes: 'Page layout — not music; firstMeasureSpan hint only' },
+  { item: 'Page rows (measureRows)', status: 'complete', notes: 'header.measureRows mirrors VF 5.11.0 systems + Measure 0' },
+  { item: 'Page edges/scale Y', status: 'excluded', notes: 'Absolute page Y/edges — not music; firstMeasureSpan hint only' },
   { item: 'Absolute hairpin/pedal baselines', status: 'excluded', notes: 'Computed engraving layout' },
   { item: 'Bass short stem heuristic (bars 9–20)', status: 'partial', notes: 'Stem direction stored; fixed length 16 deferred to engraver' },
 ];

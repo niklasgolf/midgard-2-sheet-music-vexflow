@@ -20,6 +20,7 @@ export function buildSyntheticTestSong(now = new Date().toISOString()): Song {
       modifiedAt: now,
       keyHint: 'C',
       timeSignatureHint: '4/4',
+      measureRows: [[0, 1]],
       extras: { fixture: true },
     },
     music: {
