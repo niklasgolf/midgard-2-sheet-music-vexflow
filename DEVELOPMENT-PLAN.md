@@ -1,13 +1,14 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase C1.1 complete + database-driven `header.measureRows` layout standard.  
+**Status:** Phase C1.2 complete — first musical row (Measures 0–6).  
 **Date:** 2026-11-28  
-**Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Fidelity before innovation  
+**Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
 **Phase B detail:** See `PHASE-B-REPORT.md`  
 **Phase C0 detail:** See `PHASE-C0-REPORT.md` / `PHASE-C0-PLAN.md`  
 **Phase C1.1 detail:** See `PHASE-C1.1-REPORT.md`  
-**Measure row layout:** See `PHASE-MEASURE-ROWS-REPORT.md`
+**Measure row layout:** See `PHASE-MEASURE-ROWS-REPORT.md`  
+**Phase C1.2 detail:** See `PHASE-C1.2-REPORT.md`
 
 ---
 
@@ -21,6 +22,20 @@
 | Graphics | **SVG only** — no Canvas, OffscreenCanvas, WebGL, or raster sheet music |
 | Application structure | midGard: independent per-measure SVG hosts; HTML/CSS for later page composition |
 | Scope growth | Implement complete VF solutions when a feature is needed — not simplified approximations, and not unused features early |
+
+### midGard notation philosophy
+
+> **Maximum musical precision. Minimum visual distraction.**
+
+midGard is primarily a **technical learning tool** for advanced pianists studying difficult repertoire efficiently — not a facsimile of every artistic edition marking.
+
+| Prefer | De-emphasize / defer |
+|--------|----------------------|
+| Exact pitches, rhythms, voices, fingerings, strokes, ossias needed for learning | Decorative traditional slur/tie curves as primary UI |
+| Clear per-measure SVG hosts; database-driven row layout | Reproducing every editorial phrase mark from the print source |
+| Stored slur/tie/continuation **data** in the Song | Drawing traditional cross-measure slurs/ties now |
+
+Cross-boundary note continuity will later use **special continuation markings** designed for midGard (not traditional slur/tie engraving). That system is explicitly out of scope until its own phase.
 
 We create our own TypeScript under `src/`. The `reference/` directory is knowledge only, never a runtime dependency. It is listed in `.gitignore` and is not required to install, build, or run the published project.
 
@@ -442,7 +457,7 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 |------|------|--------|
 | **C1.1** | Engrave Measures 0–5 + intra-measure decorations (fingerings, stroke, hairpins, grace, M3 ossia) from stored Song | **Done** — see `PHASE-C1.1-REPORT.md` |
 | **Measure rows** | Permanent `Song.header.measureRows` layout; Ballade page-1 systems from VF 5.11.0; remove hardcoded 3/row | **Done** — see `PHASE-MEASURE-ROWS-REPORT.md` |
-| C1.2 | Measure 6 (complete first Song row / first VF system peers) | Not started |
+| **C1.2** | Measure 6 — complete first Song row (M0–M6) | **Done** — see `PHASE-C1.2-REPORT.md` |
 | C2 | Measures 7–12 — mid-measure clefs, stem heuristics, etc. | Not started |
 | C3 | Measures 13–16 — tuplet (14), clef returns | Not started |
 | C4 | Measures 17–20 — multi-voice patterns | Not started |
@@ -458,14 +473,14 @@ Ballade Op. 47 opening page (VF 5.11.0 systems + midGard Measure 0):
 [[0,1,2,3,4,5,6], [7..12], [13..16], [17..20], [21..24]]
 ```
 
-The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — currently M0–M5 share the first row.
+The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C1.2 completes the first row (M0–M6)**.
 
 ### Phase D — Deferred (explicitly later)
 
 | Step | Goal |
 |------|------|
-| D1 | Cross-measure ties/slurs/hairpins/pedals (multi-SVG strategy) |
-| D2 | HTML/CSS system & page composition (Ballade page layout) |
+| D1 | Cross-boundary **continuation markings** (midGard-designed; not traditional slur/tie priority) + remaining multi-SVG spans |
+| D2 | HTML/CSS system & page composition polish (row plan already in `header.measureRows`) |
 | D3 | Title, dedication, tempo, composer lettering (header already stores text) |
 | D4 | Cross-SVG continuous polish (ossia data + draw already in C1.1 for M3) |
 | D5 | Convex `SongRepository`; interactive editor |
@@ -504,16 +519,17 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase C0** — Song DB, Ballade seed, general engraver M0+M1, Song Library  
 - [x] No VexFlow npm package; no runtime imports from `reference/`  
 - [x] **Phase C1.1** — Engrave Measures 0–5 + intra-measure decorations (incl. M3 ossia)  
-- [x] **Database-driven measure rows** — `header.measureRows`; Ballade VF page systems; M0–M5 in first row  
-- [ ] **Phase C1 remainder** — Measures 6–24 from stored Song  
-- [ ] **Phase D** — Cross-measure graphics / page layout / Convex / editor  
+- [x] **Database-driven measure rows** — `header.measureRows`; Ballade VF page systems  
+- [x] **Phase C1.2** — Measure 6; first Song row complete (M0–M6)  
+- [ ] **Phase C1 remainder** — Measures 7–24 from stored Song  
+- [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Database-driven measure row layout is ready for visual review (`PHASE-MEASURE-ROWS-REPORT.md`).  
-Measures 0–5 should appear in a **single first row**. Do not start C1.2 (Measure 6) until approved.
+Phase **C1.2** is ready for visual review (`PHASE-C1.2-REPORT.md`).  
+Confirm Measures **0–6** on one row before approving C2 (Measures 7–12).
 
 ---
 

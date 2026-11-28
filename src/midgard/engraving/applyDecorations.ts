@@ -152,6 +152,10 @@ export function applyPreFormatAttachments(ctx: MeasureDecorationContext): void {
 /**
  * Queue intra-measure Curve / StaveTie / StaveHairpin before draw.
  * Returns hairpins so the caller can set between-hand baselines after format.
+ *
+ * midGard notation philosophy: maximum musical precision, minimum visual distraction.
+ * Traditional slur/tie curves are not prioritized — endpoints stay in the Song DB for a
+ * future cross-boundary continuation marking system. Intra-measure hairpins still draw.
  */
 export function applyIntraMeasureSpans(ctx: MeasureDecorationContext): StaveHairpin[] {
   const { factory, noteById, composition, ordinaryMeasure } = ctx;
@@ -160,6 +164,8 @@ export function applyIntraMeasureSpans(ctx: MeasureDecorationContext): StaveHair
   for (const span of composition.continuous?.spans ?? []) {
     if (!bothEndsPresent(noteById, span.from, span.to)) continue;
     if (barFromNoteId(span.from) !== ordinaryMeasure) continue;
+    // Skip traditional slur/tie drawing; preserve data only (continuation system later).
+    if (span.kind === 'slur' || span.kind === 'tie') continue;
     applyContinuousSpan(factory, noteById, span);
   }
 
