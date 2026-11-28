@@ -47,14 +47,17 @@ export function readSvgViewBox(svg: SVGSVGElement): SvgContentBounds {
   return { x: 0, y: 0, width: w, height: h };
 }
 
+export type MeasureFrameExpectation = 'analysis' | 'sheet' | 'none';
+
 /**
  * Verify that all ink lies inside the SVG viewBox (which maps 1:1 to the white SVG).
- * Overflow into the surrounding grey DIV padding is a failure.
+ * Optionally also checks DIV padding / grey-frame geometry for the current presentation mode.
  */
 export function checkMeasureSvgContainsInk(
   svg: SVGSVGElement,
   measureNumber: number,
-  epsilon: number = EPS
+  epsilon: number = EPS,
+  frameExpectation: MeasureFrameExpectation = 'none'
 ): MeasureBoundsCheck {
   const bounds = measureSvgContentBounds(svg);
   const viewBox = readSvgViewBox(svg);
@@ -82,33 +85,46 @@ export function checkMeasureSvgContainsInk(
     overflow.right <= epsilon &&
     overflow.bottom <= epsilon;
 
-  // Grey frame: SVG must sit inside the padded measure DIV on all four sides.
   const div = svg.parentElement;
   let frameOk = true;
   let frameDetail = '';
-  if (div) {
+  if (div && frameExpectation !== 'none') {
     const dr = div.getBoundingClientRect();
     const sr = svg.getBoundingClientRect();
     const left = sr.left - dr.left;
     const right = dr.right - sr.right;
     const top = sr.top - dr.top;
     const bottom = dr.bottom - sr.bottom;
-    // Allow 1px tolerance for borders; expect ~5px padding (plus 3px coloured borders on top/bottom).
-    frameOk = left >= 4 && right >= 4 && top >= 2 && bottom >= 2;
-    if (!frameOk) {
-      frameDetail = ` grey-frame L=${left.toFixed(1)} R=${right.toFixed(1)} T=${top.toFixed(1)} B=${bottom.toFixed(1)}`;
+    if (frameExpectation === 'analysis') {
+      // ~5px padding (+ coloured borders on top/bottom).
+      frameOk = left >= 4 && right >= 4 && top >= 2 && bottom >= 2;
+      if (!frameOk) {
+        frameDetail = ` analysis-frame L=${left.toFixed(1)} R=${right.toFixed(1)} T=${top.toFixed(1)} B=${bottom.toFixed(1)}`;
+      }
+    } else {
+      // Sheet mode: no technical padding — SVG flush with DIV (≤1px tolerance).
+      frameOk = left <= 1.5 && right <= 1.5 && top <= 1.5 && bottom <= 1.5;
+      if (!frameOk) {
+        frameDetail = ` sheet-flush L=${left.toFixed(1)} R=${right.toFixed(1)} T=${top.toFixed(1)} B=${bottom.toFixed(1)}`;
+      }
     }
   }
 
   const ok = inkOk && frameOk;
   const fmt = (n: number) => (Math.abs(n) < 0.05 ? '0' : n.toFixed(1));
+  const modeLabel =
+    frameExpectation === 'analysis'
+      ? ' + 5px analysis frame'
+      : frameExpectation === 'sheet'
+        ? ' + sheet flush'
+        : '';
   return {
     ok,
     message: ok
-      ? `ok: measure ${measureNumber} SVG contains all ink and respects 5px grey frame (viewBox ${Math.round(viewBox.width)}×${Math.round(viewBox.height)})`
+      ? `ok: measure ${measureNumber} SVG contains all ink${modeLabel} (viewBox ${Math.round(viewBox.width)}×${Math.round(viewBox.height)})`
       : !inkOk
         ? `fail: measure ${measureNumber} ink overflows SVG (L=${fmt(overflow.left)} T=${fmt(overflow.top)} R=${fmt(overflow.right)} B=${fmt(overflow.bottom)})`
-        : `fail: measure ${measureNumber} SVG overlaps grey frame / neighbours${frameDetail}`,
+        : `fail: measure ${measureNumber} frame geometry${frameDetail}`,
     measureNumber,
     overflow,
     bounds,

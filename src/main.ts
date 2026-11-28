@@ -28,24 +28,56 @@ import {
   type SongRepository,
 } from './midgard/song';
 import { runEngravingRegressionChecks, runPurePhaseBChecks } from './midgard/ballade';
+import {
+  currentMeasureFramesMode,
+  mountMeasureFramesToggle,
+  type MeasureFramesMode,
+} from './midgard/ui/measureFrames';
 import { mountSongLibrary } from './midgard/ui/songLibrary';
 
-function setVerification(items: string[]): void {
-  const list = document.querySelector('#verification ul');
-  if (!list) return;
-  list.innerHTML = '';
-  for (const item of items) {
-    const li = document.createElement('li');
-    li.textContent = item;
-    li.className = item.startsWith('ok:')
-      ? 'ok'
-      : item.startsWith('fail:')
-        ? 'fail'
-        : item.startsWith('note:')
-          ? 'note'
-          : '';
-    list.appendChild(li);
+/**
+ * Verification stays a development tool: summary + full detail in the console only.
+ * No visible Verification panel in the pianist UI.
+ */
+function reportVerification(items: string[], label = 'midGard verification'): void {
+  const oks = items.filter((t) => t.startsWith('ok:'));
+  const fails = items.filter((t) => t.startsWith('fail:'));
+  const notes = items.filter((t) => t.startsWith('note:'));
+  const other = items.filter(
+    (t) => !t.startsWith('ok:') && !t.startsWith('fail:') && !t.startsWith('note:')
+  );
+
+  const summary = `${label}: ${oks.length} ok, ${fails.length} fail, ${notes.length} note (${items.length} total)`;
+  if (fails.length) {
+    console.groupCollapsed(`%c${summary}`, 'color:#9b1c1c;font-weight:bold');
+    console.error('Failures:');
+    for (const f of fails) console.error(f);
+  } else {
+    console.groupCollapsed(`%c${summary}`, 'color:#1b6b3a;font-weight:bold');
   }
+  if (notes.length) {
+    console.log('Notes:');
+    for (const n of notes) console.log(n);
+  }
+  console.log('All results:');
+  console.table(
+    items.map((message, i) => ({
+      i,
+      kind: message.startsWith('fail:')
+        ? 'fail'
+        : message.startsWith('ok:')
+          ? 'ok'
+          : message.startsWith('note:')
+            ? 'note'
+            : 'other',
+      message,
+    }))
+  );
+  for (const o of other) console.log(o);
+  console.groupEnd();
+
+  // Always expose the latest bag for interactive debugging.
+  (window as unknown as { __midgardVerification?: string[] }).__midgardVerification = items.slice();
 }
 
 function countCanvases(): number {
@@ -328,6 +360,135 @@ async function verifyRepository(repo: SongRepository, ballade: Song): Promise<st
   return out;
 }
 
+/** Layout chrome checks for Analysis vs Sheet modes; must not recreate SVGs. */
+function verifyMeasureFrameModes(
+  measureDivs: NodeListOf<Element> | Element[],
+  appEl: HTMLElement | null,
+  svgNodesBefore: (Element | null)[]
+): string[] {
+  const out: string[] = [];
+  if (!appEl) {
+    out.push('fail: #app missing for measure-frame mode checks');
+    return out;
+  }
+
+  const checkMode = (mode: MeasureFramesMode): string[] => {
+    const lines: string[] = [];
+    appEl.classList.toggle('measure-frames-on', mode === 'analysis');
+    let padOk = true;
+    let borderOk = true;
+    let dashOk = true;
+    for (const div of measureDivs) {
+      const el = div as HTMLElement;
+      const cs = getComputedStyle(el);
+      if (mode === 'analysis') {
+        const pads = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft];
+        if (!pads.every((p) => p === '5px')) padOk = false;
+        if (
+          cs.borderTopWidth !== '3px' ||
+          cs.borderBottomWidth !== '3px' ||
+          cs.borderTopColor !== 'rgb(128, 181, 232)' ||
+          cs.borderBottomColor !== 'rgb(184, 149, 214)'
+        ) {
+          borderOk = false;
+        }
+        const after = getComputedStyle(el, '::after');
+        if (after.content === 'none' || after.borderRightStyle !== 'dashed') dashOk = false;
+      } else {
+        const pads = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft];
+        if (!pads.every((p) => p === '0px')) padOk = false;
+        if (cs.borderTopWidth !== '0px' || cs.borderBottomWidth !== '0px') borderOk = false;
+        const after = getComputedStyle(el, '::after');
+        if (after.content !== 'none') dashOk = false;
+      }
+    }
+
+    if (mode === 'analysis') {
+      lines.push(
+        padOk
+          ? 'ok: Analysis mode — each measure DIV has 5px padding on all four sides'
+          : 'fail: Analysis mode padding is not 5px on all sides'
+      );
+      lines.push(
+        borderOk
+          ? 'ok: Analysis mode — blue top / purple bottom 3px borders present'
+          : 'fail: Analysis mode coloured borders missing or wrong thickness'
+      );
+      lines.push(
+        dashOk
+          ? 'ok: Analysis mode — dashed measure boundary markers present'
+          : 'fail: Analysis mode dashed boundaries missing'
+      );
+      // Spot-check background
+      const bg = getComputedStyle(measureDivs[0] as Element).backgroundColor;
+      lines.push(
+        bg === 'rgb(187, 187, 187)' || bg === '#bbbbbb'
+          ? 'ok: Analysis mode — measure DIV background is #BBBBBB'
+          : `fail: Analysis mode background ${bg}`
+      );
+    } else {
+      lines.push(
+        padOk
+          ? 'ok: Sheet music mode — measure DIV padding is 0 on all sides'
+          : 'fail: Sheet music mode still has padding'
+      );
+      lines.push(
+        borderOk
+          ? 'ok: Sheet music mode — technical top/bottom borders removed'
+          : 'fail: Sheet music mode still shows technical borders'
+      );
+      lines.push(
+        dashOk
+          ? 'ok: Sheet music mode — dashed measure boundaries removed'
+          : 'fail: Sheet music mode still shows dashed boundaries'
+      );
+      const bg = getComputedStyle(measureDivs[0] as Element).backgroundColor;
+      const transparent =
+        bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent' || bg === 'rgb(0, 0, 0, 0)';
+      lines.push(
+        transparent
+          ? 'ok: Sheet music mode — measure DIV background is transparent'
+          : `fail: Sheet music mode background ${bg}`
+      );
+    }
+
+    // Staff alignment must hold in both modes (CSS only — engraving unchanged).
+    const rows = document.querySelectorAll<HTMLElement>('#measures > .measures-row');
+    rows.forEach((rowEl, rowIndex) => {
+      lines.push(checkRowStaffAlignment(rowEl, rowIndex).message.replace('row ', `row ${mode} `));
+    });
+
+    return lines;
+  };
+
+  out.push(...checkMode('analysis'));
+  out.push(...checkMode('sheet'));
+
+  const svgNodesAfter = [...measureDivs].map((d) => (d as Element).querySelector(':scope > svg'));
+  const sameSvgs =
+    svgNodesBefore.length === svgNodesAfter.length &&
+    svgNodesBefore.every((n, i) => n && n === svgNodesAfter[i]);
+  out.push(
+    sameSvgs
+      ? 'ok: switching measure-frame modes does not recreate SVG roots'
+      : 'fail: SVG roots changed while toggling measure-frame modes'
+  );
+
+  // Persistence key present after apply (mount also writes it).
+  try {
+    const stored = localStorage.getItem('midgard.measureFrames');
+    out.push(
+      stored === 'on' || stored === 'off'
+        ? `ok: measure-frame preference stored in localStorage (${stored})`
+        : `fail: measure-frame preference missing from localStorage (${stored})`
+    );
+  } catch {
+    out.push('note: localStorage unavailable for measure-frame preference check');
+  }
+
+  return out;
+}
+
 async function renderSong(
   song: Song,
   measuresRoot: HTMLDivElement,
@@ -360,23 +521,26 @@ async function renderSong(
           .join(',')}`
   );
 
-  // Intentional grey frame: 5px padding on all sides (replaces prior zero-gap abutment check).
-  let paddingOk = true;
-  for (const div of measureDivs) {
-    const cs = getComputedStyle(div);
-    const pads = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft];
-    if (!pads.every((p) => p === '5px')) {
-      paddingOk = false;
-      break;
+  const appEl = document.querySelector<HTMLElement>('#app');
+  const preferredMode: MeasureFramesMode = appEl
+    ? currentMeasureFramesMode(appEl)
+    : 'sheet';
+
+  // Verify both presentation modes without re-engraving (same SVG nodes).
+  const svgNodesBefore = [...measureDivs].map((d) => d.querySelector(':scope > svg'));
+  results.push(...verifyMeasureFrameModes(measureDivs, appEl, svgNodesBefore));
+
+  // Restore the user's preferred mode after dual-mode checks (CSS only — no re-engrave).
+  if (appEl) {
+    appEl.classList.toggle('measure-frames-on', preferredMode === 'analysis');
+    const toggle = document.querySelector<HTMLButtonElement>('.measure-frames-toggle');
+    if (toggle) {
+      const pressed = preferredMode === 'analysis';
+      toggle.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      toggle.classList.toggle('is-pressed', pressed);
     }
   }
-  results.push(
-    paddingOk
-      ? 'ok: each measure DIV has 5px padding on all four sides (grey frame visible)'
-      : 'fail: measure DIV padding is not 5px on all sides'
-  );
 
-  const appEl = document.querySelector<HTMLElement>('#app');
   const sheetEl = document.querySelector<HTMLElement>('.sheet');
   const appWidth = appEl?.getBoundingClientRect().width ?? 0;
   const sheetWidth = sheetEl?.getBoundingClientRect().width ?? 0;
@@ -476,10 +640,19 @@ async function renderSong(
       : `fail: Measure 5 voice count ${engraved.measures[5]?.voices?.length}`
   );
 
-  // Graphical bounds: every measure SVG must fully contain its own ink (no grey-frame bleed).
+  // Graphical bounds: every measure SVG must fully contain its own ink.
+  const frameExpectation = preferredMode === 'analysis' ? 'analysis' : 'sheet';
   for (const m of engraved.measures) {
-    results.push(checkMeasureSvgContainsInk(m.host.getSvg(), m.measureNumber).message);
+    results.push(
+      checkMeasureSvgContainsInk(m.host.getSvg(), m.measureNumber, 0.75, frameExpectation).message
+    );
   }
+
+  results.push(
+    document.querySelector('#verification')
+      ? 'fail: visible Verification panel still present in the UI'
+      : 'ok: visible Verification panel removed from the pianist interface'
+  );
 
   // Row staff alignment: identical treble Y, bass Y and SVG height within each row.
   const measureRows = measuresRoot.querySelectorAll<HTMLElement>(':scope > .measures-row');
@@ -549,10 +722,6 @@ async function main(): Promise<void> {
     <div id="sheet" class="sheet" aria-label="Selected song measures">
       <div id="measures" class="measures"></div>
     </div>
-    <section id="verification">
-      <h2>Verification</h2>
-      <ul><li>Loading…</li></ul>
-    </section>
   `;
 
   await ensureBravuraReady();
@@ -575,19 +744,35 @@ async function main(): Promise<void> {
     onSelect: async (song) => {
       const live: string[] = [];
       await renderSong(song, measuresRoot, live, false);
-      setVerification([...results, ...live]);
+      reportVerification([...results, ...live], 'midGard verification (song select)');
     },
   });
   await library.refresh();
 
+  const framesToggle = mountMeasureFramesToggle({
+    libraryRow: library.getRow(),
+    appRoot: app,
+  });
+  results.push(
+    framesToggle.button.isConnected
+      ? 'ok: Measure frames toggle mounted on Song Library row'
+      : 'fail: Measure frames toggle missing'
+  );
+  results.push(
+    framesToggle.button.getAttribute('aria-pressed') === 'true' ||
+      framesToggle.button.getAttribute('aria-pressed') === 'false'
+      ? `ok: Measure frames toggle aria-pressed=${framesToggle.button.getAttribute('aria-pressed')} (mode=${framesToggle.getMode()})`
+      : 'fail: Measure frames toggle missing aria-pressed'
+  );
+
   await renderSong(ballade, measuresRoot, results, true);
-  setVerification(['note: running IndexedDB verification…', ...results]);
+  reportVerification(['note: running IndexedDB verification…', ...results], 'midGard verification (pre-IDB)');
 
   results.unshift(...(await verifyRepository(repo, ballade)));
-  setVerification(results);
+  reportVerification(results);
 }
 
 main().catch((err) => {
   console.error(err);
-  setVerification([`fail: ${err instanceof Error ? err.message : String(err)}`]);
+  reportVerification([`fail: ${err instanceof Error ? err.message : String(err)}`]);
 });

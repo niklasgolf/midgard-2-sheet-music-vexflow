@@ -16,6 +16,8 @@ export interface SongLibraryOptions {
 export interface SongLibraryController {
   refresh(): Promise<void>;
   getSelectedId(): string | null;
+  /** Outer row that holds the picker and optional trailing controls (e.g. frames toggle). */
+  getRow(): HTMLElement;
 }
 
 export function mountSongLibrary(options: SongLibraryOptions): SongLibraryController {
@@ -23,11 +25,14 @@ export function mountSongLibrary(options: SongLibraryOptions): SongLibraryContro
   let selectedId: string | null = options.selectedId ?? null;
 
   container.innerHTML = `
-    <label class="song-library">
-      <span class="song-library-label">Song Library</span>
-      <select class="song-library-select" aria-label="Select song"></select>
-    </label>
+    <div class="song-library" role="group" aria-label="Song library and view options">
+      <label class="song-library-picker">
+        <span class="song-library-label">Song Library</span>
+        <select class="song-library-select" aria-label="Select song"></select>
+      </label>
+    </div>
   `;
+  const row = container.querySelector<HTMLElement>('.song-library')!;
   const select = container.querySelector<HTMLSelectElement>('.song-library-select')!;
 
   async function refresh(): Promise<void> {
@@ -56,5 +61,6 @@ export function mountSongLibrary(options: SongLibraryOptions): SongLibraryContro
   return {
     refresh,
     getSelectedId: () => selectedId,
+    getRow: () => row,
   };
 }

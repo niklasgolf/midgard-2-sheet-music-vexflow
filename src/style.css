@@ -123,24 +123,36 @@ header p {
   width: max-content;
 }
 
-/* Development aid: grey DIV frame; 5px padding reveals grey on all four sides. */
+/*
+ * Measure containers — default = Sheet music mode (no technical chrome).
+ * Analysis mode is enabled when #app has .measure-frames-on.
+ */
 .measure {
   position: relative;
   flex: 0 0 auto;
-  background: #BBBBBB;
+  background: transparent;
   border: none;
-  border-top: 3px solid #80B5E8;
-  border-bottom: 3px solid #B895D6;
   border-radius: 0;
-  padding: var(--measure-pad);
+  padding: 0;
   margin: 0;
   box-shadow: none;
   overflow: visible;
   line-height: 0;
 }
 
-/* Right-edge divider — overlays only; no layout width; no pointer capture. */
 .measure::after {
+  content: none;
+}
+
+/* Analysis mode — technical frames for inspecting measure / SVG boundaries. */
+#app.measure-frames-on .measure {
+  background: #BBBBBB;
+  border-top: 3px solid #80B5E8;
+  border-bottom: 3px solid #B895D6;
+  padding: var(--measure-pad);
+}
+
+#app.measure-frames-on .measure::after {
   content: '';
   position: absolute;
   top: 0;
@@ -164,10 +176,21 @@ header p {
 
 .song-library {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.65rem 1rem;
   margin-top: 1.25rem;
+  width: 100%;
+  min-width: calc(var(--app-min-width) - 2 * var(--app-pad-x));
+  box-sizing: border-box;
+}
+
+.song-library-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  min-width: 0;
 }
 
 .song-library-label {
@@ -188,41 +211,32 @@ header p {
   font: inherit;
 }
 
-#verification {
-  margin-top: 2rem;
-  box-sizing: border-box;
-  min-width: calc(var(--app-min-width) - 2 * var(--app-pad-x));
-  width: 100%;
-  padding: 1rem 1.1rem;
+.measure-frames-toggle {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 0.45rem 0.85rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--panel);
-}
-
-#verification h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
-}
-
-#verification ul {
-  margin: 0;
-  padding-left: 1.2rem;
-}
-
-#verification li {
-  margin: 0.25rem 0;
+  color: var(--ink);
   font-family: var(--mono);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  cursor: pointer;
 }
 
-#verification .ok {
-  color: #1b6b3a;
+.measure-frames-toggle:hover {
+  border-color: var(--muted);
 }
 
-#verification .fail {
-  color: #9b1c1c;
+.measure-frames-toggle:focus-visible {
+  outline: 2px solid #80B5E8;
+  outline-offset: 2px;
 }
 
-#verification .note {
-  color: #5c564c;
+.measure-frames-toggle.is-pressed,
+.measure-frames-toggle[aria-pressed='true'] {
+  background: #2c4a3e;
+  border-color: #2c4a3e;
+  color: #f4f1ea;
 }
