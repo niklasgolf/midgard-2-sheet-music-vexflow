@@ -13,6 +13,7 @@ import {
   openingContextFromSong,
   spaceBetweenStaves,
 } from './fromComposition';
+import { layoutMeasureRows } from './measureLayout';
 import { renderSignaturesMeasure0 } from './measure0';
 import { renderOrdinaryMeasure } from './ordinaryMeasure';
 
@@ -55,8 +56,11 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
     throw new Error('Phase C0 engraver currently implements signatures-only Measure 0 (Type A)');
   }
 
+  // Stage hosts in a detached element, then place into fixed 3-per-row wrappers.
+  const staging = document.createElement('div');
+
   const m0 = renderSignaturesMeasure0({
-    parent: options.parent,
+    parent: staging,
     context,
     display: MEASURE_0_DISPLAY,
     spaceBetweenStaves: spacing,
@@ -81,7 +85,7 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
         : Math.max(160, spanHint ? spanHint * 0.7 : 220);
 
     const m = renderOrdinaryMeasure({
-      parent: options.parent,
+      parent: staging,
       measureNumber: ordinary,
       context,
       trebleMeasure: pair.treble,
@@ -107,6 +111,11 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
     if (m.host.getHeight() !== commonHeight) m.host.resize(m.width, commonHeight);
     m.height = commonHeight;
   }
+
+  layoutMeasureRows(
+    options.parent,
+    measures.map((m) => m.host.element)
+  );
 
   return { song, context, measures };
 }

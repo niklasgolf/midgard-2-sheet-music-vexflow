@@ -1,16 +1,19 @@
 :root {
   --ink: #1a1a1a;
   --paper: #eceae4;
+  --page-navy: #14263D;
   --panel: #ffffff;
   --line: #c8c0b4;
   --accent: #2c4a3e;
   --muted: #5c564c;
   --sans: 'Source Sans 3', 'Segoe UI', sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --measure-pad: 5px;
+  --app-min-width: 1200px;
+  --app-pad-x: 1.5rem;
 
   font: 16px/1.45 var(--sans);
   color: var(--ink);
-  background: var(--paper);
 }
 
 *,
@@ -19,15 +22,43 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--page-navy);
+}
+
 body {
   margin: 0;
   min-height: 100svh;
+  background: var(--page-navy);
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
 }
 
+/* Prefer safe centering so overflow does not clip the left edge. */
+@supports (justify-content: safe center) {
+  body {
+    justify-content: safe center;
+  }
+}
+
+/*
+ * Central beige application wrapper.
+ * min-width 1200px; expands with content; never a max-width cap.
+ * Horizontally centered with equal navy margins when it fits the viewport.
+ */
 #app {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 2rem 1.25rem 3rem;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  display: inline-block;
+  vertical-align: top;
+  min-width: var(--app-min-width);
+  min-height: 100svh;
+  margin: 0;
+  padding: 2rem var(--app-pad-x) 3rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
 }
 
 header h1 {
@@ -55,32 +86,53 @@ header p {
   color: var(--muted);
 }
 
-/* White sheet — measures abut with no artificial gap between staff lines. */
+/*
+ * Sheet fills the wrapper's content width (≥ ~1200px minus padding),
+ * so two measures do not collapse it into a tiny white box.
+ * Grows further when measure rows need more horizontal space.
+ */
 .sheet {
   margin-top: 2rem;
+  box-sizing: border-box;
+  min-width: calc(var(--app-min-width) - 2 * var(--app-pad-x));
+  width: max-content;
+  max-width: none;
   background: #ffffff;
   border: 1px solid var(--line);
   padding: 1.25rem 1.5rem;
-  overflow: visible;
+  overflow-x: auto;
+  overflow-y: visible;
 }
 
+/* Vertical stack of measure rows (HTML layout only). */
+.measures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  width: max-content;
+}
+
+/* Exactly three measures per row (fewer only when remainder). No wrap, no equal columns. */
 .measures-row {
   display: flex;
   flex-wrap: nowrap;
   align-items: flex-start;
+  justify-content: flex-start;
   gap: 0;
-  overflow: visible;
+  width: max-content;
 }
 
-/* Development aid: one grey DIV frame per measure; white SVG sits inside. */
+/* Development aid: grey DIV frame; 5px padding reveals grey on all four sides. */
 .measure {
   position: relative;
+  flex: 0 0 auto;
   background: #BBBBBB;
   border: none;
   border-top: 3px solid #80B5E8;
   border-bottom: 3px solid #B895D6;
   border-radius: 0;
-  padding: 10px 0;
+  padding: var(--measure-pad);
   margin: 0;
   box-shadow: none;
   overflow: visible;
@@ -103,6 +155,11 @@ header p {
   display: block;
   background: #FFFFFF;
   overflow: visible;
+  /* Natural engraving size — never stretch to fill the row. */
+  width: auto;
+  height: auto;
+  max-width: none;
+  flex-shrink: 0;
 }
 
 .song-library {
@@ -133,6 +190,9 @@ header p {
 
 #verification {
   margin-top: 2rem;
+  box-sizing: border-box;
+  min-width: calc(var(--app-min-width) - 2 * var(--app-pad-x));
+  width: 100%;
   padding: 1rem 1.1rem;
   border: 1px solid var(--line);
   border-radius: 6px;

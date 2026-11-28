@@ -5,7 +5,7 @@
 
 import './style.css';
 import { ensureBravuraReady } from './midgard/engine';
-import { engraveSong } from './midgard/engraving';
+import { engraveSong, MEASURES_PER_ROW } from './midgard/engraving';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
@@ -336,11 +336,54 @@ async function renderSong(
   const m0 = engraved.measures[0];
   const m1 = engraved.measures[1];
 
-  const measureDivs = measuresRoot.querySelectorAll(':scope > .measure');
+  const rows = measuresRoot.querySelectorAll(':scope > .measures-row');
+  const measureDivs = measuresRoot.querySelectorAll('.measure');
   results.push(
     measureDivs.length === 2
       ? 'ok: exactly two musical measure containers'
       : `fail: expected 2 measure containers, found ${measureDivs.length}`
+  );
+  results.push(
+    rows.length === 1 && rows[0].querySelectorAll(':scope > .measure').length === 2
+      ? `ok: development layout uses rows of up to ${MEASURES_PER_ROW} (row 1 has M0+M1)`
+      : `fail: expected 1 measures-row with 2 measures, found rows=${rows.length}`
+  );
+
+  // Intentional grey frame: 5px padding on all sides (replaces prior zero-gap abutment check).
+  let paddingOk = true;
+  for (const div of measureDivs) {
+    const cs = getComputedStyle(div);
+    const pads = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft];
+    if (!pads.every((p) => p === '5px')) {
+      paddingOk = false;
+      break;
+    }
+  }
+  results.push(
+    paddingOk
+      ? 'ok: each measure DIV has 5px padding on all four sides (grey frame visible)'
+      : 'fail: measure DIV padding is not 5px on all sides'
+  );
+
+  const appEl = document.querySelector<HTMLElement>('#app');
+  const sheetEl = document.querySelector<HTMLElement>('.sheet');
+  const appWidth = appEl?.getBoundingClientRect().width ?? 0;
+  const sheetWidth = sheetEl?.getBoundingClientRect().width ?? 0;
+  const bodyBg = getComputedStyle(document.body).backgroundColor;
+  results.push(
+    appWidth >= 1199
+      ? `ok: central #app wrapper width ≥ 1200px (measured ${Math.round(appWidth)}px)`
+      : `fail: #app width ${Math.round(appWidth)}px < 1200px`
+  );
+  results.push(
+    sheetWidth >= 1100
+      ? `ok: sheet area fills wrapper (measured ${Math.round(sheetWidth)}px, not a tiny content-only box)`
+      : `fail: sheet width collapsed to ${Math.round(sheetWidth)}px`
+  );
+  results.push(
+    bodyBg === 'rgb(20, 38, 61)' || bodyBg === '#14263d'
+      ? 'ok: page background is navy #14263D'
+      : `note: page background computed as ${bodyBg} (expected #14263D / rgb(20, 38, 61))`
   );
 
   for (const host of [m0.host, m1.host]) {
@@ -416,14 +459,14 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase C0 — Songs from IndexedDB via SongRepository. Measure 0 + Measure 1
-        engraved from stored composition data (Chopin Ballade No. 3 opening seeded).
+        Phase C1 prep — standard measure layout (3 per row, 5px grey frame). Still
+        rendering Measure 0 + Measure 1 from IndexedDB (Chopin Ballade No. 3 opening).
       </p>
-      <span class="phase-badge">Phase C0 · Song DB · SVG only</span>
+      <span class="phase-badge">Phase C1 prep · layout · SVG only</span>
     </header>
     <div id="library"></div>
     <div id="sheet" class="sheet" aria-label="Selected song measures">
-      <div id="measures" class="measures-row"></div>
+      <div id="measures" class="measures"></div>
     </div>
     <section id="verification">
       <h2>Verification</h2>
