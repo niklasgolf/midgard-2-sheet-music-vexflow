@@ -72,20 +72,36 @@ header p {
   overflow: visible;
 }
 
+/* Development aid: one grey DIV frame per measure; white SVG sits inside. */
 .measure {
-  background: transparent;
+  position: relative;
+  background: #BBBBBB;
   border: none;
+  border-top: 3px solid #80B5E8;
+  border-bottom: 3px solid #B895D6;
   border-radius: 0;
-  padding: 0;
+  padding: 10px 0;
   margin: 0;
   box-shadow: none;
   overflow: visible;
   line-height: 0;
 }
 
+/* Right-edge divider — overlays only; no layout width; no pointer capture. */
+.measure::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  border-right: 1px dashed #888888;
+  pointer-events: none;
+}
+
 .measure > svg {
   display: block;
-  background: #fff;
+  background: #FFFFFF;
   overflow: visible;
 }
 

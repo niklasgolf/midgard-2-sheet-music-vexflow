@@ -2,8 +2,69 @@
 
 **Project:** midGard Sheet Music v2  
 **Date:** 2026-11-28  
-**Status:** Complete — awaiting approval before Phase C  
+**Status:** Visual stem correction applied — awaiting re-approval before Phase C  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Every song begins with Measure 0 · Fidelity before innovation
+
+---
+
+## Stem-length defect — root cause and fix
+
+### Symptom
+
+In Measure 1, flagged notes drew stems that extended far above the treble staff and far below the bass staff (lengths on the order of the Bravura **font em-box**, ~160px at 30pt), with flags floating at the distant tips.
+
+### Original VexFlow 5.11.0 behaviour
+
+1. `StemmableNote.buildFlag()` sets the flag glyph text.
+2. `getStemExtension()` reads `flag.getHeight()` → `Element.measureText()` → Canvas `TextMetrics.actualBoundingBoxAscent/Descent` (**ink** bounds).
+3. For an 8th flag at 30pt Bravura, ink height ≈ **32.8px**.
+4. `Stem.HEIGHT` (`Tables.STEM_HEIGHT`) = **35**.
+5. Extension = `flagHeight > Stem.HEIGHT ? flagHeight - Stem.HEIGHT : 0` → **0**.
+6. Drawn stem length ≈ 35px (beamed stems vary with beam slope, typically &lt; ~3× Stem.HEIGHT).
+
+Canvas also exposes `fontBoundingBoxAscent/Descent` ≈ **80+80 = 160** at 30pt — the typographic em-box. VF correctly uses **actual** (ink), not font box.
+
+### Incorrect midGard behaviour (before fix)
+
+Phase A replaced Canvas measurement with SVG `<text>.getBBox()`.
+
+For Bravura SMuFL glyphs, **SVG `getBBox()` returns the font em-box**, numerically matching Canvas `fontBoundingBox*`, **not** Canvas `actualBoundingBox*` (ink):
+
+| Glyph (30pt Bravura) | Canvas ink height | SVG getBBox height |
+|----------------------|-------------------|--------------------|
+| `flag8thUp` | ≈ 32.8 | ≈ 160 |
+| `noteheadBlack` | ≈ 10 | ≈ 160 |
+
+`Element.getHeight()` therefore reported ~160 for flags → `getStemExtension()` ≈ **125** → stem length ≈ **160**. No change was needed in `Stem` / `StaveNote` algorithms; the **metric inputs** were wrong.
+
+Advance width via `getComputedTextLength()` was already close to Canvas; horizontal layout was largely unaffected. Stem extension is specifically height-sensitive.
+
+### Correction
+
+Runtime remains **Canvas-free**. `TextMetricsCache` now:
+
+1. Still measures advance width with SVG (`getComputedTextLength` / getBBox width).
+2. Still records SVG getBBox vertical extents as **`fontBoundingBox*`**.
+3. For Bravura, fills **`actualBoundingBox*`** from a precomputed per-codepoint **ink table** (`fonts/bravuraInkMetrics.ts`), scaled by font-size in px — values match Canvas `actualBoundingBox*` / `width` fractions of em.
+
+Stem / Flag / StemmableNote code is unchanged and again receives VF-compatible heights.
+
+### Files touched for this fix
+
+| File | Role |
+|------|------|
+| `src/midgard/engine/fonts/bravuraInkMetrics.ts` | Bravura ink metrics (em units) for SMuFL + ASCII |
+| `src/midgard/engine/textmetricscache.ts` | Use ink table for `actualBoundingBox*`; keep SVG for width / font box |
+| `src/midgard/ballade/verifyEngraving.ts` | Regression checks (ink ≪ em-box; flag ≤ Stem.HEIGHT; stem lengths sane) |
+| `src/main.ts` | Run engraving regressions after render |
+
+### Numerical verification (post-fix)
+
+| Check | Value |
+|-------|--------|
+| `flag8thUp` ink height @ 30pt | ≈ 32.8 (&lt; Stem.HEIGHT 35) → extension 0 |
+| Measure 1 vertical stem segments | max ≈ 54px (beamed); flagged ≈ 32–35px |
+| Stems outside SVG viewBox | none |
 
 ---
 
@@ -31,14 +92,17 @@ Both use the adapted VexFlow **5.11.0** engraving stack under `src/midgard/engin
 | `measure0.ts` | Type A Measure 0 renderer; content-derived width via `getNoteStartX` |
 | `measure1.ts` | Ordinary Measure 1 renderer (`makeVoice` / `bars[0]`) |
 | `verifyMusical.ts` | Focused pure checks (data, context, display separation) |
+| `verifyEngraving.ts` | Stem / flag / Bravura ink metric regressions |
 | `index.ts` | Public ballade surface |
+| `src/midgard/engine/fonts/bravuraInkMetrics.ts` | Precomputed Bravura ink metrics (Canvas-compatible) |
 
 ### Modified
 
 | File | Change |
 |------|--------|
-| `src/main.ts` | Phase B side-by-side demo + runtime verification |
+| `src/main.ts` | Phase B side-by-side demo + runtime / engraving verification |
 | `src/style.css` | White sheet; abutting measure DIVs; `overflow: visible` |
+| `src/midgard/engine/textmetricscache.ts` | SVG advance + Bravura ink `actualBoundingBox*` |
 | `src/midgard/engine/renderer.ts` | Restored `LineEndType` + `drawDashedLine` (VF fidelity; SVG-only backends) |
 | `src/midgard/engine/font.ts` | `FILES` / `TEXT_FONT_NAMES` / optional `load` URL (VF surface) |
 | `src/midgard/engine/svgcontext.ts` | `toSVG` portable export helpers |
@@ -171,16 +235,26 @@ Compared opening (signatures + first bar) against the golden WebP / `ballade-ori
 | Closing barline | Measure 1 only |
 | Staff alignment | Treble/bass Y match across hosts |
 
-### Known discrepancies
+### Post-fix visual comparison (M0 + M1)
+
+| Aspect | Result |
+|--------|--------|
+| Stem lengths / flags | Corrected — match VF Stem.HEIGHT behaviour |
+| Clefs, key (4 flats), 6/8, brace | Present; proportions consistent with Bravura |
+| Noteheads, beams, rests, accidentals | Present from `bars[0]` via EasyScore / Accidental.applyAccidentals |
+| Ledger lines | None required for this bar’s written pitches |
+| Staff geometry / alignment across hosts | Shared paddingY + spaceBetweenStaves |
+
+### Remaining visual discrepancies (not stem-related)
 
 1. **Independent SVG seam** — staff lines meet at the M0/M1 boundary but are two path segments (inherent to one-SVG-per-measure).
 2. **Brace padding** — combined CSS width includes left brace overhang (~28px) outside the upstream edge-x convention.
-3. **SVG-native metrics** — glyph advances may differ slightly from Canvas-era golden renders; no arbitrary offsets applied.
+3. **Sub-pixel metric deltas** — ink table matches Canvas actualBoundingBox at generation time; tiny rounding vs live Canvas possible.
 4. **Stave stroke `#999999`** — upstream VF `MetricsDefaults.Stave.strokeStyle`; not overridden.
 5. **Decorations omitted** — slurs, hairpins, pedals, fingerings, tempo/title lettering are Phase C/D (not this milestone).
 6. **Note spacing density** — M1 width approximates original note field; absolute tick justification may still differ slightly from the single-system original that packed signatures into the same System width.
 
-No compensatory “nudge” transforms were introduced.
+No compensatory stem caps, clipping, or per-note nudges were introduced.
 
 ---
 
@@ -201,8 +275,11 @@ No compensatory “nudge” transforms were introduced.
 | `tsc --noEmit` | pass |
 | `npm run build` | pass |
 | Phase A SVG-only invariants | still hold |
+| Bravura flag ink ≪ font em-box | ok (`verifyEngraving`) |
+| flag8thUp height ≤ Stem.HEIGHT (extension 0) | ok |
+| Measure 1 stem lengths ≤ 3× Stem.HEIGHT | ok |
 
-Pure checks live in `verifyMusical.ts` and run from `main.ts` at startup.
+Pure checks: `verifyMusical.ts`. Engraving regressions: `verifyEngraving.ts`. Both run from `main.ts` at startup.
 
 ---
 

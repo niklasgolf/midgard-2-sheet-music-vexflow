@@ -12,6 +12,7 @@ import {
   balladeFirstMeasureSpan,
   renderMeasure0,
   renderMeasure1,
+  runEngravingRegressionChecks,
   runPurePhaseBChecks,
 } from './midgard/ballade';
 
@@ -116,6 +117,10 @@ async function main(): Promise<void> {
   );
 
   for (const check of runPurePhaseBChecks()) {
+    results.push(check.message);
+  }
+
+  for (const check of runEngravingRegressionChecks(m1.host.getSvg())) {
     results.push(check.message);
   }
 

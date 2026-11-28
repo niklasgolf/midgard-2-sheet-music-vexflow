@@ -4,12 +4,20 @@
 //
 // midGard SVG-only adaptation:
 // Original TextMetricsCache measured via CanvasRenderingContext2D / OffscreenCanvas.
-// This implementation measures with a hidden SVG <text> element (getBBox + getComputedTextLength).
-// Metric *field names* match the Canvas TextMetrics shape expected by Element.
+// This implementation measures with a hidden SVG <text> element for advance width,
+// and uses precomputed Bravura ink metrics for actualBoundingBox* (Canvas-compatible).
+//
+// Why: SVG <text>.getBBox() for Bravura returns the font em-box (matches Canvas
+// fontBoundingBoxAscent/Descent ≈ 2em), NOT glyph ink (Canvas actualBoundingBox*).
+// StemmableNote.getStemExtension() extends stems when flag.getHeight() exceeds
+// Stem.HEIGHT — using em-box height (~160px at 30pt) produced enormous stems.
+
+import { Font } from './font';
+import { bravuraInkForCodePoint } from './fonts/bravuraInkMetrics';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Canvas-compatible text metrics produced by SVG measurement. */
+/** Canvas-compatible text metrics produced by SVG + Bravura ink tables. */
 export type SvgTextMetrics = Readonly<{
   width: number;
   actualBoundingBoxLeft: number;
@@ -27,7 +35,7 @@ export type SvgTextMetrics = Readonly<{
 
 /**
  * Bounded, shared SVG text measurements.
- * No Canvas or OffscreenCanvas is created.
+ * No Canvas or OffscreenCanvas is created at runtime.
  */
 export class TextMetricsCache {
   private static readonly maxEntries = 2048;
@@ -93,6 +101,51 @@ export class TextMetricsCache {
     return { svg: this.host, text: this.textNode };
   }
 
+  /** True when the CSS font stack is Bravura (music glyphs). */
+  private static isBravuraFont(fontCSS: string): boolean {
+    return /\bBravura\b/i.test(fontCSS);
+  }
+
+  /**
+   * Ink metrics matching Canvas actualBoundingBox* for Bravura, scaled to `sizePx`.
+   * Returns undefined if any character lacks a table entry (caller falls back).
+   */
+  private static bravuraInkMetrics(
+    text: string,
+    sizePx: number
+  ): {
+    ascent: number;
+    descent: number;
+    left: number;
+    right: number;
+    width: number;
+  } | undefined {
+    if (!text.length || !(sizePx > 0)) return undefined;
+
+    let ascent = 0;
+    let descent = 0;
+    let width = 0;
+    let left = 0;
+    let right = 0;
+    let i = 0;
+    let index = 0;
+    while (i < text.length) {
+      const cp = text.codePointAt(i)!;
+      const ink = bravuraInkForCodePoint(cp);
+      if (!ink) return undefined;
+      const [a, d, l, r, w] = ink;
+      ascent = Math.max(ascent, a * sizePx);
+      descent = Math.max(descent, d * sizePx);
+      if (index === 0) left = l * sizePx;
+      // right edge of the advance box for the last glyph (Canvas-like for single glyphs).
+      right = width + r * sizePx;
+      width += w * sizePx;
+      i += cp > 0xffff ? 2 : 1;
+      index += 1;
+    }
+    return { ascent, descent, left, right, width };
+  }
+
   /**
    * Measure `text` with the given CSS font shorthand.
    * Returns fields named like Canvas TextMetrics for Element compatibility.
@@ -110,31 +163,46 @@ export class TextMetricsCache {
     const { text: node } = this.ensureProbe();
     node.setAttribute('font', ''); // clear shorthand if previously set via CSS
     node.style.font = fontCSS;
-    node.textContent = text.length > 0 ? text : ' ';
+    const probeText = text.length > 0 ? text : ' ';
+    node.textContent = probeText;
 
     // Force layout; getBBox requires the SVG to be in the document (ensureProbe attaches it).
     const bbox = node.getBBox();
     const advance = typeof node.getComputedTextLength === 'function' ? node.getComputedTextLength() : bbox.width;
 
-    // With text at (0,0) and alphabetic baseline:
-    // bbox.y is typically negative (extent above the baseline).
-    const ascent = Math.max(0, -bbox.y);
-    const descent = Math.max(0, bbox.y + bbox.height);
-    const left = Math.max(0, -bbox.x);
-    const right = Math.max(0, bbox.x + bbox.width);
+    // SVG getBBox for Bravura matches Canvas fontBoundingBox* (em-box), not ink.
+    const fontAscent = Math.max(0, -bbox.y);
+    const fontDescent = Math.max(0, bbox.y + bbox.height);
+    const fontLeft = Math.max(0, -bbox.x);
+    const fontRight = Math.max(0, bbox.x + bbox.width);
 
-    // SVG does not expose font bounding box / baseline tables like Canvas TextMetrics.
-    // We approximate fontBoundingBox* with the ink box; see PHASE-A-REPORT.md.
+    let ascent = fontAscent;
+    let descent = fontDescent;
+    let left = fontLeft;
+    let right = fontRight;
+
+    if (this.isBravuraFont(fontCSS) && text.length > 0) {
+      const sizePx = Font.convertSizeToPixelValue(Font.validate(fontCSS).size);
+      const ink = this.bravuraInkMetrics(text, sizePx);
+      if (ink) {
+        ascent = ink.ascent;
+        descent = ink.descent;
+        left = ink.left;
+        // Prefer live advance for width (kerning); keep ink left/right for origin math.
+        right = Math.max(ink.right, advance - left);
+      }
+    }
+
     const metrics: SvgTextMetrics = Object.freeze({
       width: advance,
       actualBoundingBoxLeft: left,
       actualBoundingBoxRight: right,
       actualBoundingBoxAscent: ascent,
       actualBoundingBoxDescent: descent,
-      fontBoundingBoxAscent: ascent,
-      fontBoundingBoxDescent: descent,
-      emHeightAscent: ascent,
-      emHeightDescent: descent,
+      fontBoundingBoxAscent: fontAscent,
+      fontBoundingBoxDescent: fontDescent,
+      emHeightAscent: fontAscent,
+      emHeightDescent: fontDescent,
       hangingBaseline: 0,
       alphabeticBaseline: 0,
       ideographicBaseline: 0,
