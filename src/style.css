@@ -311,8 +311,12 @@ header p {
   color: #f4f1ea;
 }
 
-/* Selection highlight — outline only (no layout / box-model change). */
-.measure.is-inspector-selected > svg {
+/*
+ * Selection highlight — outline only (no layout / box-model change).
+ * Visible solely while the Data Inspector is on (`#app.data-inspector-on`).
+ * Selection class remains on the measure so toggling the inspector restores it.
+ */
+#app.data-inspector-on .measure.is-inspector-selected > svg {
   outline: 2px solid var(--inspector-selection);
   outline-offset: -2px;
 }

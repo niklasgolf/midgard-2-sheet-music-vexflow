@@ -488,6 +488,7 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **E1** | Musical Data Inspector — two-column Song view; engraved vs stored-but-undrawn styling | **Done** — see `PHASE-E1-REPORT.md` |
 | **E1.1** | Tabbed panels locked to row height; two-way selection; Data inspector toggle; editor-ready selection API | **Done** — see `PHASE-E1.1-REPORT.md` |
 | **E1.2** | Soft Rose unused-data bands; Spring Green measure selection outline | **Done** (CSS) |
+| **E1.3** | Selection outline visible only while Data Inspector is on | **Done** (CSS) |
 | E2 (future) | Musical Data Editor column (edit / validate / undo / save) — not started | Not started |
 
 ### Phase D — Deferred (explicitly later)

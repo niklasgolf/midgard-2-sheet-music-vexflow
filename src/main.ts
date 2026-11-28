@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase E1.1
- * Song → engraver (left) + tabbed Musical Data Inspector (right), music-authoritative heights.
+ * midGard Sheet Music v2 — Phase E1.3
+ * Song → engraver + tabbed Musical Data Inspector; selection outline follows inspector visibility.
  */
 
 import './style.css';
@@ -1292,10 +1292,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase E1.1 — Tabbed Musical Data Inspector locked to each musical row’s height.
-        Sheet music remains dimensionally authoritative.
+        Phase E1.3 — Musical Data Inspector with Soft Rose unused-data bands and Spring Green
+        selection that appears only while the inspector is visible.
       </p>
-      <span class="phase-badge">Phase E1.1 · Tabbed Inspector · M0–M24</span>
+      <span class="phase-badge">Phase E1.3 · Inspector · M0–M24</span>
     </header>
     <div id="library"></div>
     <div id="workspace" class="workspace" aria-label="Sheet music and musical data inspector"></div>
