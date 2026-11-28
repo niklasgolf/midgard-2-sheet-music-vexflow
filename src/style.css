@@ -6,11 +6,16 @@
   --line: #c8c0b4;
   --accent: #2c4a3e;
   --muted: #5c564c;
+  --inspector-ink: #292929;
+  --inspector-omitted-bg: #FBE3E6;
+  --inspector-selection: #45C77B;
+  --inspector-card: #fbfaf7;
   --sans: 'Source Sans 3', 'Segoe UI', sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
   --measure-pad: 5px;
   --app-min-width: 1200px;
   --app-pad-x: 1.5rem;
+  --inspector-width: 22rem;
 
   font: 16px/1.45 var(--sans);
   color: var(--ink);
@@ -87,10 +92,67 @@ header p {
 }
 
 /*
- * Sheet fills the wrapper's content width (≥ ~1200px minus padding),
- * so two measures do not collapse it into a tiny white box.
- * Grows further when measure rows need more horizontal space.
+ * Two-column workspace: sheet music (natural width) + narrow Musical Data Inspector.
+ * Music stack is dimensionally authoritative. Inspector panels are absolutely
+ * positioned to match each musical row — inspector content cannot grow music rows.
  */
+.workspace {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 1.25rem;
+  width: max-content;
+  max-width: none;
+  position: relative;
+}
+
+.workspace-music-stack {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+  width: max-content;
+}
+
+.workspace-inspector-stack {
+  flex: 0 0 var(--inspector-width);
+  width: var(--inspector-width);
+  max-width: var(--inspector-width);
+  box-sizing: border-box;
+  position: relative;
+  /* Height assigned in JS from music stack — never from inspector content. */
+  align-self: flex-start;
+  overflow: visible;
+}
+
+/* Hidden with Data inspector toggle — music stack keeps its natural size. */
+#app:not(.data-inspector-on) .workspace-inspector-stack {
+  display: none;
+}
+
+.inspector-panels-host {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  /* height assigned in JS (= music stack height) */
+}
+
+.sheet-row-segment {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: none;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+
+/* Legacy .sheet class retained for any residual markup. */
 .sheet {
   margin-top: 2rem;
   box-sizing: border-box;
@@ -211,8 +273,8 @@ header p {
   font: inherit;
 }
 
+.data-inspector-toggle,
 .measure-frames-toggle {
-  margin-left: auto;
   flex: 0 0 auto;
   padding: 0.45rem 0.85rem;
   border: 1px solid var(--line);
@@ -225,18 +287,216 @@ header p {
   cursor: pointer;
 }
 
+.data-inspector-toggle {
+  margin-left: auto;
+}
+
+.data-inspector-toggle:hover,
 .measure-frames-toggle:hover {
   border-color: var(--muted);
 }
 
+.data-inspector-toggle:focus-visible,
 .measure-frames-toggle:focus-visible {
   outline: 2px solid #80B5E8;
   outline-offset: 2px;
 }
 
+.data-inspector-toggle.is-pressed,
+.data-inspector-toggle[aria-pressed='true'],
 .measure-frames-toggle.is-pressed,
 .measure-frames-toggle[aria-pressed='true'] {
   background: #2c4a3e;
   border-color: #2c4a3e;
   color: #f4f1ea;
+}
+
+/* Selection highlight — outline only (no layout / box-model change). */
+.measure.is-inspector-selected > svg {
+  outline: 2px solid var(--inspector-selection);
+  outline-offset: -2px;
+}
+
+/* ——— Musical Data Inspector (tabbed panels) ——— */
+
+.inspector-shared {
+  /* Sits in the workspace top margin — does not shift musical rows. */
+  position: absolute;
+  top: -2.55rem;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  margin: 0;
+  padding: 0;
+  background: var(--inspector-card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgb(20 38 61 / 12%);
+}
+
+.inspector-shared-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.45rem 0.75rem;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.inspector-shared-summary::-webkit-details-marker {
+  display: none;
+}
+
+.inspector-shared-body {
+  max-height: 12rem;
+  overflow: auto;
+  padding: 0 0.75rem 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.inspector-shared-note {
+  margin: 0.5rem 0 0.55rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.inspector-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  background: var(--inspector-card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.inspector-panel-chrome {
+  flex: 0 0 auto;
+  padding: 0.45rem 0.55rem 0.35rem;
+  border-bottom: 1px solid var(--line);
+  background: #f6f3ec;
+  border-radius: 10px 10px 0 0;
+}
+
+.inspector-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.inspector-tab {
+  flex: 0 0 auto;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.inspector-tab:hover {
+  border-color: var(--muted);
+  color: var(--inspector-ink);
+}
+
+.inspector-tab.is-active,
+.inspector-tab[aria-selected='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #f4f1ea;
+}
+
+.inspector-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.inspector-panel-title {
+  margin: 0;
+  flex: 1 1 auto;
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--accent);
+}
+
+.inspector-copy-btn {
+  flex: 0 0 auto;
+  padding: 0.18rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--inspector-ink);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  cursor: pointer;
+}
+
+.inspector-copy-btn:hover {
+  border-color: var(--muted);
+}
+
+.inspector-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.55rem 0.65rem 0.75rem;
+  scrollbar-width: thin;
+  scrollbar-color: #c8c0b4 transparent;
+}
+
+.inspector-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+
+.inspector-scroll::-webkit-scrollbar-thumb {
+  background: #c8c0b4;
+  border-radius: 4px;
+}
+
+.inspector-pre {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.inspector-line {
+  min-height: 1em;
+}
+
+.inspector-ink {
+  color: var(--inspector-ink);
+  background: transparent;
+}
+
+.inspector-omitted {
+  /* Soft Rose full-line band — same ink as used data; unused = background only. */
+  color: var(--inspector-ink);
+  background-color: var(--inspector-omitted-bg);
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.inspector-structural {
+  color: var(--muted);
+  font-style: italic;
+  background: transparent;
 }

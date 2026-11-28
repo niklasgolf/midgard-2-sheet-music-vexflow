@@ -1,7 +1,7 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase C5 complete — fifth musical row / opening page (Measures 0–24), including M22 grace chord.  
-**Date:** 2026-11-28  
+**Status:** Phase E1.1 complete — tabbed Musical Data Inspector locked to musical row heights.  
+**Date:** 2026-11-29  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
 **Phase B detail:** See `PHASE-B-REPORT.md`  
@@ -12,7 +12,9 @@
 **Phase C2 detail:** See `PHASE-C2-REPORT.md`  
 **Phase C3 detail:** See `PHASE-C3-REPORT.md`  
 **Phase C4 detail:** See `PHASE-C4-REPORT.md`  
-**Phase C5 detail:** See `PHASE-C5-REPORT.md`
+**Phase C5 detail:** See `PHASE-C5-REPORT.md`  
+**Phase E1 detail:** See `PHASE-E1-REPORT.md`  
+**Phase E1.1 detail:** See `PHASE-E1.1-REPORT.md`
 
 ---
 
@@ -479,6 +481,15 @@ Ballade Op. 47 opening page (VF 5.11.0 systems + midGard Measure 0):
 
 The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C5 completes the five-row opening page (M0–M24)**.
 
+### Phase E — Inspection / tooling
+
+| Step | Goal | Status |
+|------|------|--------|
+| **E1** | Musical Data Inspector — two-column Song view; engraved vs stored-but-undrawn styling | **Done** — see `PHASE-E1-REPORT.md` |
+| **E1.1** | Tabbed panels locked to row height; two-way selection; Data inspector toggle; editor-ready selection API | **Done** — see `PHASE-E1.1-REPORT.md` |
+| **E1.2** | Soft Rose unused-data bands; Spring Green measure selection outline | **Done** (CSS) |
+| E2 (future) | Musical Data Editor column (edit / validate / undo / save) — not started | Not started |
+
 ### Phase D — Deferred (explicitly later)
 
 | Step | Goal |
@@ -529,14 +540,16 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase C3** — Measures 13–16; third Song row + general 7:5 tuplet (M0–M16)  
 - [x] **Phase C4** — Measures 17–20; fourth Song row + multi-voice patterns (M0–M20)  
 - [x] **Phase C5** — Measures 21–24; fifth Song row + M22 grace chord (M0–M24 opening page)  
+- [x] **Phase E1** — Musical Data Inspector beside sheet music (same Song / measureRows)  
+- [x] **Phase E1.1** — Tabbed inspectors; music-authoritative heights; Data inspector toggle  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **C5** is ready for visual review (`PHASE-C5-REPORT.md`).  
-Confirm Measures **0–24** in five rows (including Measure 22’s grace chord and multi-voice Measures 23–24) before approving Phase D work.
+Phase **E1.1** is ready for visual review (`PHASE-E1.1-REPORT.md`).  
+Confirm inspector panels match musical row edges, tabs/selection do not move the score, and the Data inspector toggle leaves engraving geometry unchanged.
 
 ---
 

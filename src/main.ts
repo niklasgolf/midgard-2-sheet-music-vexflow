@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase C5
- * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M24 (five Song rows).
+ * midGard Sheet Music v2 — Phase E1.1
+ * Song → engraver (left) + tabbed Musical Data Inspector (right), music-authoritative heights.
  */
 
 import './style.css';
@@ -12,6 +12,8 @@ import {
   engraveSong,
 } from './midgard/engraving';
 import { barFromNoteId } from './midgard/engraving/noteIds';
+import { mountScoreWorkspace } from './midgard/inspector';
+import { mountDataInspectorToggle } from './midgard/ui/dataInspectorToggle';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
@@ -484,7 +486,7 @@ function verifyMeasureFrameModes(
     }
 
     // Staff alignment must hold in both modes (CSS only — engraving unchanged).
-    const rows = document.querySelectorAll<HTMLElement>('#measures > .measures-row');
+    const rows = document.querySelectorAll<HTMLElement>('.workspace-music-stack .measures-row');
     rows.forEach((rowEl, rowIndex) => {
       lines.push(checkRowStaffAlignment(rowEl, rowIndex).message.replace('row ', `row ${mode} `));
     });
@@ -522,15 +524,24 @@ function verifyMeasureFrameModes(
 
 async function renderSong(
   song: Song,
-  measuresRoot: HTMLDivElement,
+  workspace: HTMLDivElement,
   results: string[],
   alsoSynthetic: boolean
-): Promise<void> {
-  measuresRoot.innerHTML = '';
+): Promise<ReturnType<typeof mountScoreWorkspace>> {
+  workspace.innerHTML = '';
   const canvasesBefore = countCanvases();
 
   const maxOrdinary = 24;
-  const engraved = engraveSong(song, { parent: measuresRoot, maxOrdinaryMeasure: maxOrdinary });
+  const engraveHost = document.createElement('div');
+  engraveHost.className = 'measures';
+  const engraved = engraveSong(song, { parent: engraveHost, maxOrdinaryMeasure: maxOrdinary });
+  const inspector = mountScoreWorkspace({
+    workspace,
+    engravedParent: engraveHost,
+    song,
+    engravedMeasureNumbers: engraved.measures.map((m) => m.measureNumber),
+  });
+
   const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..24
   const m0 = engraved.measures[0];
   const m1 = engraved.measures[1];
@@ -544,8 +555,8 @@ async function renderSong(
   const m23 = engraved.measures[23];
   const m24 = engraved.measures[24];
 
-  const rows = measuresRoot.querySelectorAll(':scope > .measures-row');
-  const measureDivs = measuresRoot.querySelectorAll('.measure');
+  const rows = workspace.querySelectorAll('.workspace-music-stack .measures-row');
+  const measureDivs = workspace.querySelectorAll('.workspace-music-stack .measure');
   results.push(
     measureDivs.length === expectedHosts
       ? `ok: exactly ${expectedHosts} musical measure containers (M0–M${maxOrdinary})`
@@ -624,9 +635,9 @@ async function renderSong(
     }
   }
 
-  const sheetEl = document.querySelector<HTMLElement>('.sheet');
+  const musicStack = workspace.querySelector<HTMLElement>('.workspace-music-stack');
   const appWidth = appEl?.getBoundingClientRect().width ?? 0;
-  const sheetWidth = sheetEl?.getBoundingClientRect().width ?? 0;
+  const musicWidth = musicStack?.getBoundingClientRect().width ?? 0;
   const bodyBg = getComputedStyle(document.body).backgroundColor;
   results.push(
     appWidth >= 1199
@@ -634,9 +645,9 @@ async function renderSong(
       : `fail: #app width ${Math.round(appWidth)}px < 1200px`
   );
   results.push(
-    sheetWidth >= 1100
-      ? `ok: sheet area fills wrapper (measured ${Math.round(sheetWidth)}px, not a tiny content-only box)`
-      : `fail: sheet width collapsed to ${Math.round(sheetWidth)}px`
+    musicWidth >= 900
+      ? `ok: sheet-music column keeps natural width (measured ${Math.round(musicWidth)}px)`
+      : `fail: sheet-music column collapsed to ${Math.round(musicWidth)}px`
   );
   results.push(
     bodyBg === 'rgb(20, 38, 61)' || bodyBg === '#14263d'
@@ -704,7 +715,7 @@ async function renderSong(
       ? 'ok: Measure 3 includes grace/ossia host note l3-0-3'
       : 'fail: Measure 3 missing l3-0-3'
   );
-  const ossiaInSvg = [...measuresRoot.querySelectorAll('svg g')].some((g) =>
+  const ossiaInSvg = [...workspace.querySelectorAll('svg g')].some((g) =>
     (g.getAttribute('class') ?? '').includes('inline-ossia')
   );
   results.push(
@@ -1103,8 +1114,125 @@ async function renderSong(
       : 'ok: visible Verification panel removed from the pianist interface'
   );
 
+  // Musical Data Inspector E1.1 — one tabbed panel per musical row.
+  inspector.syncHeights();
+  const inspectorPanels = workspace.querySelectorAll('.inspector-panel');
+  results.push(
+    inspectorPanels.length === rows.length
+      ? `ok: one inspector panel per musical row (panels=${inspectorPanels.length})`
+      : `fail: inspector panels ${inspectorPanels.length}, music rows ${rows.length}`
+  );
+  results.push(
+    inspector.panels.length === rows.length &&
+      inspector.panels.every(
+        (p, i) =>
+          p.el.getAttribute('data-measure-numbers') ===
+          rows[i]?.getAttribute('data-measure-numbers')
+      )
+      ? 'ok: inspector panel tabs/membership match Song.header.measureRows'
+      : 'fail: inspector panel membership does not match music rows'
+  );
+  const tabCount = workspace.querySelectorAll('.inspector-tab').length;
+  results.push(
+    tabCount === expectedHosts
+      ? `ok: inspector has ${expectedHosts} measure tabs (M0–M${maxOrdinary})`
+      : `fail: inspector tabs ${tabCount}, expected ${expectedHosts}`
+  );
+  results.push(
+    inspector.measureNumbers.length === expectedHosts &&
+      inspector.measureNumbers[0] === 0 &&
+      inspector.measureNumbers[expectedHosts - 1] === maxOrdinary
+      ? 'ok: inspector tab measure numbers cover engraved Song range'
+      : `fail: inspector measureNumbers ${inspector.measureNumbers.join(',')}`
+  );
+
+  // Height lock: each panel top/bottom matches its musical row segment.
+  let heightLockOk = true;
+  const segments = workspace.querySelectorAll<HTMLElement>('.workspace-music-stack > .sheet-row-segment');
+  segments.forEach((seg, i) => {
+    const panel = inspector.panels[i]?.el;
+    if (!panel) {
+      heightLockOk = false;
+      return;
+    }
+    const sh = seg.getBoundingClientRect().height;
+    const ph = panel.getBoundingClientRect().height;
+    const st = seg.getBoundingClientRect().top;
+    const pt = panel.getBoundingClientRect().top;
+    if (Math.abs(sh - ph) > 1.5 || Math.abs(st - pt) > 1.5) {
+      heightLockOk = false;
+      results.push(
+        `fail: inspector panel ${i} size/align (music h=${sh.toFixed(1)} top=${st.toFixed(1)}; panel h=${ph.toFixed(1)} top=${pt.toFixed(1)})`
+      );
+    }
+  });
+  if (heightLockOk) {
+    results.push('ok: each inspector panel height/top matches its musical row segment');
+  }
+
+  // Tab change must not resize music or recreate SVGs.
+  const svgBeforeTab = [...measureDivs].map((d) => d.querySelector(':scope > svg'));
+  const musicWidthBeforeTab = inspector.musicStack.getBoundingClientRect().width;
+  const musicHeightBeforeTab = inspector.musicStack.getBoundingClientRect().height;
+  const row0Second = inspector.panels[0]?.measureNumbers[1];
+  if (row0Second !== undefined) {
+    inspector.panels[0]!.selectMeasure(row0Second);
+  }
+  const svgAfterTab = [...measureDivs].map((d) => d.querySelector(':scope > svg'));
+  const sameSvgsAfterTab = svgBeforeTab.every((n, i) => n && n === svgAfterTab[i]);
+  const musicWidthAfterTab = inspector.musicStack.getBoundingClientRect().width;
+  const musicHeightAfterTab = inspector.musicStack.getBoundingClientRect().height;
+  results.push(
+    sameSvgsAfterTab
+      ? 'ok: changing inspector tabs does not recreate SVG elements'
+      : 'fail: SVG roots changed after inspector tab switch'
+  );
+  results.push(
+    Math.abs(musicWidthAfterTab - musicWidthBeforeTab) < 1 &&
+      Math.abs(musicHeightAfterTab - musicHeightBeforeTab) < 1
+      ? 'ok: changing inspector tabs does not change musical stack dimensions'
+      : `fail: music stack size changed on tab switch (${musicWidthBeforeTab}×${musicHeightBeforeTab} → ${musicWidthAfterTab}×${musicHeightAfterTab})`
+  );
+
+  // Toggle inspector visibility without changing music dimensions.
+  const appForToggle = document.querySelector<HTMLElement>('#app');
+  const wBeforeHide = inspector.musicStack.getBoundingClientRect().width;
+  const hBeforeHide = inspector.musicStack.getBoundingClientRect().height;
+  appForToggle?.classList.remove('data-inspector-on');
+  const wHidden = inspector.musicStack.getBoundingClientRect().width;
+  const hHidden = inspector.musicStack.getBoundingClientRect().height;
+  appForToggle?.classList.add('data-inspector-on');
+  inspector.syncHeights();
+  results.push(
+    Math.abs(wHidden - wBeforeHide) < 1 && Math.abs(hHidden - hBeforeHide) < 1
+      ? 'ok: hiding Data inspector does not change musical measure dimensions'
+      : `fail: music size changed when hiding inspector (${wBeforeHide}×${hBeforeHide} → ${wHidden}×${hHidden})`
+  );
+
+  const omittedLines = workspace.querySelectorAll('.inspector-omitted');
+  results.push(
+    omittedLines.length > 0
+      ? `ok: inspector marks unrendered Song data with Soft Rose background (omitted lines=${omittedLines.length})`
+      : 'fail: expected Soft Rose omitted markings (slurs/ties) in inspector'
+  );
+  results.push(
+    workspace.querySelector('.inspector-shared')
+      ? 'ok: shared Song data section present in inspector'
+      : 'fail: shared Song data section missing'
+  );
+  results.push(
+    workspace.querySelector('.inspector-scroll')
+      ? 'ok: inspector panels use an internal scroll region'
+      : 'fail: inspector scroll region missing'
+  );
+  results.push(
+    song === engraved.song
+      ? 'ok: inspector and engraver receive the same Song object (inspector does not clone/replace it)'
+      : 'fail: Song object identity mismatch after workspace mount'
+  );
+
   // Row staff alignment: identical treble Y, bass Y and SVG height within each row.
-  const measureRows = measuresRoot.querySelectorAll<HTMLElement>(':scope > .measures-row');
+  const measureRows = workspace.querySelectorAll<HTMLElement>('.workspace-music-stack .measures-row');
   measureRows.forEach((rowEl, rowIndex) => {
     results.push(checkRowStaffAlignment(rowEl, rowIndex).message);
   });
@@ -1152,6 +1280,8 @@ async function renderSong(
       synthRoot.remove();
     }
   }
+
+  return inspector;
 }
 
 async function main(): Promise<void> {
@@ -1162,15 +1292,13 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase C5 — Measures 0–24 from IndexedDB (Chopin Ballade No. 3 opening).
-        Five rows from Song.header.measureRows (M0–M6 · M7–M12 · M13–M16 · M17–M20 · M21–M24).
+        Phase E1.1 — Tabbed Musical Data Inspector locked to each musical row’s height.
+        Sheet music remains dimensionally authoritative.
       </p>
-      <span class="phase-badge">Phase C5 · M0–M24 · SVG only</span>
+      <span class="phase-badge">Phase E1.1 · Tabbed Inspector · M0–M24</span>
     </header>
     <div id="library"></div>
-    <div id="sheet" class="sheet" aria-label="Selected song measures">
-      <div id="measures" class="measures"></div>
-    </div>
+    <div id="workspace" class="workspace" aria-label="Sheet music and musical data inspector"></div>
   `;
 
   await ensureBravuraReady();
@@ -1178,9 +1306,10 @@ async function main(): Promise<void> {
   const repo = createRepository();
   await repo.ensureSeeded();
 
-  const measuresRoot = document.querySelector<HTMLDivElement>('#measures')!;
+  const workspace = document.querySelector<HTMLDivElement>('#workspace')!;
   const libraryRoot = document.querySelector<HTMLDivElement>('#library')!;
   const results: string[] = [];
+  let activeInspector: ReturnType<typeof mountScoreWorkspace> | null = null;
 
   const ballade = await repo.get(BALLADE_SONG_ID);
   if (!ballade) throw new Error('Ballade seed missing after ensureSeeded');
@@ -1191,17 +1320,29 @@ async function main(): Promise<void> {
     repository: repo,
     selectedId: BALLADE_SONG_ID,
     onSelect: async (song) => {
+      activeInspector?.dispose();
       const live: string[] = [];
-      await renderSong(song, measuresRoot, live, false);
+      activeInspector = await renderSong(song, workspace, live, false);
       reportVerification([...results, ...live], 'midGard verification (song select)');
     },
   });
   await library.refresh();
 
+  const dataInspectorToggle = mountDataInspectorToggle({
+    libraryRow: library.getRow(),
+    appRoot: app,
+    onChange: () => activeInspector?.syncHeights(),
+  });
   const framesToggle = mountMeasureFramesToggle({
     libraryRow: library.getRow(),
     appRoot: app,
+    onChange: () => activeInspector?.syncHeights(),
   });
+  results.push(
+    dataInspectorToggle.button.isConnected
+      ? 'ok: Data inspector toggle mounted on Song Library row'
+      : 'fail: Data inspector toggle missing'
+  );
   results.push(
     framesToggle.button.isConnected
       ? 'ok: Measure frames toggle mounted on Song Library row'
@@ -1213,8 +1354,14 @@ async function main(): Promise<void> {
       ? `ok: Measure frames toggle aria-pressed=${framesToggle.button.getAttribute('aria-pressed')} (mode=${framesToggle.getMode()})`
       : 'fail: Measure frames toggle missing aria-pressed'
   );
+  results.push(
+    dataInspectorToggle.button.getAttribute('aria-pressed') === 'true' ||
+      dataInspectorToggle.button.getAttribute('aria-pressed') === 'false'
+      ? `ok: Data inspector toggle aria-pressed=${dataInspectorToggle.button.getAttribute('aria-pressed')} (mode=${dataInspectorToggle.getMode()})`
+      : 'fail: Data inspector toggle missing aria-pressed'
+  );
 
-  await renderSong(ballade, measuresRoot, results, true);
+  activeInspector = await renderSong(ballade, workspace, results, true);
   reportVerification(['note: running IndexedDB verification…', ...results], 'midGard verification (pre-IDB)');
 
   results.unshift(...(await verifyRepository(repo, ballade)));
