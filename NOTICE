@@ -1,0 +1,49 @@
+midGard Sheet Music v2
+======================
+
+This project includes original midGard application code and an adapted copy of
+the VexFlow 5.11.0 engraving TypeScript sources (SVG-only graphics path).
+
+Third-party notices
+-------------------
+
+### VexFlow
+
+Portions of this software are derived from VexFlow 5.11.0.
+
+  Copyright (c) 2023-2026 VexFlow contributors
+  Copyright (c) 2010-2022 Mohit Muthanna Cheppudira
+
+Licensed under the MIT License. The full license text is in:
+
+  licenses/VexFlow-MIT.txt
+
+Upstream project: https://github.com/vexflow/vexflow
+Release used as algorithmic source of truth: tag 5.11.0
+(commit cc51c02768c0b979808023827e88be277c6754d7)
+
+midGard does not depend on the VexFlow npm package at runtime. Adapted sources
+live under src/midgard/engine/ and retain upstream copyright headers where
+applicable.
+
+### Bravura
+
+The Bravura music font (embedded WOFF2) is Copyright © Steinberg Media
+Technologies GmbH, with Reserved Font Name "Bravura".
+
+Licensed under the SIL Open Font License, Version 1.1. The full license text
+is in:
+
+  licenses/Bravura.txt
+
+See also: src/midgard/engine/fonts/bravura.ts
+          src/midgard/engine/fonts/loadBravura.ts
+
+Musical demonstration
+---------------------
+
+The Phase B demo engraves the opening of Frédéric Chopin's Ballade No. 3 in
+A-flat major, Op. 47, using musical data adapted from the VexFlow 5.11.0
+Ballade study score. The musical work itself remains under copyright of its
+rights holders; this repository redistributes engraving instructions and
+adapted engraving code, not a commercial edition of the score.

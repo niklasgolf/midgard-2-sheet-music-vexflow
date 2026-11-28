@@ -1,0 +1,126 @@
+:root {
+  --ink: #1a1a1a;
+  --paper: #eceae4;
+  --panel: #ffffff;
+  --line: #c8c0b4;
+  --accent: #2c4a3e;
+  --muted: #5c564c;
+  --sans: 'Source Sans 3', 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  font: 16px/1.45 var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+}
+
+#app {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+header h1 {
+  margin: 0 0 0.35rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+}
+
+header p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 46rem;
+}
+
+.phase-badge {
+  display: inline-block;
+  margin-top: 0.75rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* White sheet — measures abut with no artificial gap between staff lines. */
+.sheet {
+  margin-top: 2rem;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  padding: 1.25rem 1.5rem;
+  overflow: visible;
+}
+
+.measures-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0;
+  overflow: visible;
+}
+
+.measure {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+  overflow: visible;
+  line-height: 0;
+}
+
+.measure > svg {
+  display: block;
+  background: #fff;
+  overflow: visible;
+}
+
+#verification {
+  margin-top: 2rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+#verification h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+#verification ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+#verification li {
+  margin: 0.25rem 0;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+#verification .ok {
+  color: #1b6b3a;
+}
+
+#verification .fail {
+  color: #9b1c1c;
+}
+
+#verification .note {
+  color: #5c564c;
+}

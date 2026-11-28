@@ -1,0 +1,490 @@
+# midGard Sheet Music v2 — Architecture & Development Plan
+
+**Status:** Phase B complete (Measure 0 + Measure 1). Awaiting approval before Phase C.  
+**Date:** 2026-11-28 (Phase B)  
+**Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Fidelity before innovation  
+**Phase A detail:** See `PHASE-A-REPORT.md`  
+**Phase B detail:** See `PHASE-B-REPORT.md`
+
+---
+
+## Guiding philosophy
+
+> **Follow the VexFlow way for musical engraving, and the midGard way for application architecture.**
+
+| Layer | Approach |
+|-------|----------|
+| Engraving algorithms | Stay extremely close to VexFlow **5.11.0** — names, ticks, Formatter, glyphs, constants |
+| Graphics | **SVG only** — no Canvas, OffscreenCanvas, WebGL, or raster sheet music |
+| Application structure | midGard: independent per-measure SVG hosts; HTML/CSS for later page composition |
+| Scope growth | Implement complete VF solutions when a feature is needed — not simplified approximations, and not unused features early |
+
+We create our own TypeScript under `src/`. The `reference/` directory is knowledge only, never a runtime dependency. It is listed in `.gitignore` and is not required to install, build, or run the published project.
+
+---
+
+## 1. Reference materials (obtained & verified)
+
+### Directory structure
+
+```text
+reference/
+  VEXFLOW-5.11.0-VERIFICATION.md   # Provenance & checksums
+  vexflow-5.11.0/                  # PRIMARY engine reference (exact release)
+  vexflow-master/                  # VexFlow 4.2.6 — unchanged, secondary/historical
+  ballade-original.js              # Full upstream Ballade score + renderer
+  ballade.webp                     # Visual golden image
+  chopin-ballade-no-3.js           # Musical bars data only (preserved)
+```
+
+### VexFlow 5.11.0 verification
+
+| Field | Value |
+|-------|--------|
+| Source | Official GitHub tag `5.11.0` |
+| Repository | https://github.com/vexflow/vexflow |
+| Annotated tag | `4c185c321c00a6fc580738fceada446165722369` |
+| Tagged commit | `cc51c02768c0b979808023827e88be277c6754d7` |
+| Published | 2026-11-24 |
+| `package.json` | **`5.11.0`** (verified; not substituted) |
+| Obtained via | `https://api.github.com/repos/vexflow/vexflow/tarball/5.11.0` |
+| File count | 676 (matches tarball) |
+
+### Ballade compatibility
+
+| Check | Result |
+|-------|--------|
+| `ballade-original.js` ≡ `vexflow-5.11.0/tests/scores/ballade.js` | Identical |
+| `chopin-ballade-no-3.js` `bars` vs original | **24/24 measures identical** |
+| `ballade.webp` | Present (182 184 bytes, WebP) |
+| Visual demo URL | https://www.vexflow.com/tests/all.html?module=Demo%20-%20Ballade%20No.%203%20in%20A-flat%20major |
+| `vexflow-master/` (4.2.6) | Untouched |
+
+### Licensing present in VF 5.11.0
+
+- Root `LICENSE` — MIT (VexFlow)
+- `licenses/Bravura.txt` — SIL OFL (required when embedding Bravura)
+- Additional font licenses (Gonville, Petaluma, Academico) — ship only if those fonts are embedded
+
+**Before shipping the app:** copy MIT + Bravura OFL notices into a project `NOTICE` / `licenses/` (implementation phase).
+
+---
+
+## 2. Architectural decisions
+
+### 2.1 SVG is the only graphics technology
+
+| Allowed | Forbidden |
+|---------|-----------|
+| SVG elements and attributes | Canvas / `CanvasRenderingContext2D` |
+| HTML/CSS for app chrome & later measure layout | `OffscreenCanvas` |
+| Web fonts (`FontFace`) for Bravura / text | Canvas-based font measurement |
+| `ballade.webp` for human visual comparison | WebGL / rasterized notation as output |
+
+All visible sheet music must be **generated SVG**.
+
+### 2.2 One measure = one DIV = one SVG
+
+```html
+<div class="measure" data-measure="1">
+  <svg><!-- treble + bass for measure 1 --></svg>
+</div>
+<div class="measure" data-measure="2">
+  <svg><!-- treble + bass for measure 2 --></svg>
+</div>
+```
+
+Rules:
+
+- Each measure has its **own** rendering context and **local** SVG coordinate system.
+- Piano treble + bass live in the **same** measure SVG (never one SVG per staff).
+- **No** single page-sized SVG for the whole song/system/page.
+- **No** shared SVG overlays spanning measures.
+- Independent rendering does **not** mean repeating clefs/key/time on every ordinary measure — see **Measure 0** (§2.3). Knowing context ≠ displaying it.
+
+### 2.3 Measure 0 — every song’s graphical introduction
+
+**Rule:** Every midGard song begins with **Measure 0**, itself a full measure unit:
+
+`ONE MEASURE = ONE DIV = ONE SVG` (including Measure 0).
+
+Measure 0 holds the song’s initial graphical front matter:
+
+- Clefs (piano: treble + bass in the **same** SVG)
+- Key signature
+- Time signature
+- Optional pickup / anacrusis notes and rests
+
+#### Type A — Introduction only (no musical time)
+
+- Clefs, key, time only  
+- **No** notes or rests  
+- **No** artificial whole-measure rests  
+- Consumes **no** musical duration  
+
+#### Type B — Introduction with anacrusis
+
+- Pickup notes/chords/voices/rests live in Measure 0  
+- Duration may be **shorter** than a full measure  
+- Do **not** force a complete measure of time  
+
+#### Ordinary measures (1, 2, …)
+
+- **Do not** redraw the initial clefs / key / time  
+- Contain the actual music  
+- Still receive full **musical context** for engraving (active clefs, key, key signature, time signature)  
+- Mid-piece clef/key/meter **changes** are a later concern  
+
+#### Width
+
+- Measure 0 width is **content-derived** via VexFlow spacing (begin modifiers → `getNoteStartX` / `Stave.formatBegModifiers`; with pickups, Formatter `preCalculateMinTotalWidth` / System `autoWidth`)  
+- **No** arbitrary fixed width  
+- Type A: visually abut Measure 1 **without** an artificial barline between signatures and the first notes (no right barline on M0; no redundant left barline on M1 when composed later)
+
+#### Chopin Ballade No. 3 — Measure 0 is **Type A**
+
+| Check | Result |
+|-------|--------|
+| Anacrusis? | **No** — piece begins on the downbeat of measure 1 |
+| `bars[0]` duration | Full 6/8 (RH and LH each sum to 6 eighths) |
+| Notes in Measure 0? | **None** — do not move notes from measure 1 into Measure 0 |
+| Measure 0 displays | Treble + bass clefs, A♭ key (4 flats), 6/8 time, brace |
+| Measure 1 displays | Notes/rests/beams only; context still A♭ / 6/8 / treble+bass |
+
+Upstream VexFlow Ballade puts clef/key/time **inside** its first System (`if (!offset) { addClef; addKeySignature; if (bar===1) addTimeSignature }`). midGard **splits** that display into Measure 0 while keeping VF engraving of those modifiers.
+
+Preserve original measure numbering: `bars[0]` remains **measure 1**.
+
+### 2.4 Each measure is an independent miniature song
+
+| Host | Content |
+|------|---------|
+| Measure 0 | Signatures (Type A for Ballade) or signatures + pickup (Type B songs) |
+| Measure 1 | First ordinary full measure (`bars[0]`) |
+| … | … |
+| Measure 24 | `bars[23]` |
+
+We are **not** initially building a multi-measure page composer. We engrave independent one-measure SVGs, starting with **0 and 1**.
+
+### 2.5 First musical milestone
+
+1. **Measure 0** (Type A) — clefs, A♭ key, 6/8, brace; content-sized width; no notes; no artificial barline to the right.  
+2. **Measure 1** — first ordinary measure notes only (same pitches/rhythms as VF `bars[0]`); musical context present; signatures not redrawn.
+
+Both independently rendered. Compare the combined visual of M0+M1 (side by side) to the left portion of system 1 in `ballade.webp`.
+
+### 2.7 Cross-measure elements — deferred
+
+Documented now; **not** implemented in the first milestone:
+
+- Slurs / ties spanning barlines  
+- Hairpins across measures  
+- Pedal markings spanning notes in adjacent bars  
+- Continuous expressions, system-break half-ties  
+
+Later: study previous midGard for multi-SVG strategies. Until then, prefer **intra-measure** decorations only; skip or stub cross-bar ones.
+
+### 2.8 Page composition — deferred
+
+Eventually HTML/CSS will place measures into systems:
+
+- System 1: **0** then 1–6 · System 2: 7–12 · …  
+
+Measure 0 sits at the start of system 1 (and conceptually at the start of the song). Later systems may show clefs/key again at line starts — that is a separate “system indent / courtesy signatures” topic, not Measure 0.
+
+That stage must **not** complicate the initial per-measure engraver.
+
+### 2.9 Folder structure
+
+```text
+src/
+  main.ts
+  style.css
+  midgard/
+    engine/          # Adapted VexFlow engraving (preserve VF filenames/classes)
+    ballade/         # Musical data + Ballade-specific measure instructions
+```
+
+Grow subfolders only when needed. Engine code lives under the **midGard** namespace, not a separate `vexflow/` package name in `src/`.
+
+---
+
+## 3. Canvas dependencies in VexFlow’s SVG pipeline
+
+### Finding (critical)
+
+Even when the **drawing** backend is SVG, VexFlow 5.11.0 still uses **Canvas / OffscreenCanvas for text measurement**.
+
+#### Call chain
+
+1. `SVGContext.measureText(text)`  
+   → builds a temporary `Element`, sets font/text  
+   → `Element.getBoundingBox()` / width / height  
+
+2. `Element.measureText()` (`src/element.ts`)  
+   - Explicit TODO in upstream: *“What about SVG.getBBox()?”*  
+   - Calls `Element.getTextMeasurementCanvas()?.getContext('2d')`  
+   - Defaults: `document.createElement('canvas')` or `new OffscreenCanvas(300, 150)`  
+   - Uses `CanvasRenderingContext2D.measureText` via `TextMetricsCache`  
+
+3. `Element.measureWidth` / glyph & text layout throughout the engraver rely on those metrics.
+
+4. Full `CanvasContext` backend exists (`canvascontext.ts`, `Renderer.Backends.CANVAS`) — we will **not** port or enable it for output.
+
+5. Other Canvas uses (not needed for Ballade measure engraving): `publication.ts`, Node `canvas` package comments, test helpers.
+
+### midGard SVG-native adaptation (required)
+
+| Concern | Approach |
+|---------|----------|
+| Output drawing | Port / use `SVGContext` only; omit Canvas renderer |
+| Text & music-font metrics | Replace Canvas measurement with an **SVG-native** measurer that returns the same logical fields VexFlow expects (`width`, `actualBoundingBoxAscent/Descent`, etc.) |
+| Suggested technique | Hidden or off-DOM SVG `<text>` + `getBBox()` / `SVGTextContentElement.getComputedTextLength()`, with a cache shaped like `TextMetricsCache` |
+| Goal | Preserve VF spacing **behaviour**; change only the **measurement substrate** |
+| Risk | Subpixel differences vs Canvas `measureText` — verify against measure 1 / `ballade.webp` and tune if needed |
+| Forbidden | Keeping a hidden Canvas “just for measurement” |
+
+This is classified as a **necessary SVG-only adaptation**, not an engraving-algorithm redesign.
+
+---
+
+## 4. Adapting VexFlow to one SVG per measure
+
+### What already helps
+
+Upstream Ballade **already creates one `System` per measure** with its own `x`, `y`, `width`, and `spaceBetweenStaves` derived from `rows.edges`. Engraving of a single bar is naturally isolated.
+
+What we must change is the **host & coordinate model**, not the core Formatter/note algorithms.
+
+### Upstream vs midGard
+
+| Aspect | VexFlow Ballade demo | midGard v2 |
+|--------|----------------------|------------|
+| Host | One DIV → one large SVG (full page) | One DIV + one SVG **per measure** |
+| Coordinates | Absolute page space (`edges * scale`, `top * scale`) | **Local** measure space (origin near padding; width = measure width) |
+| Factory / context | One `Factory` / one context for all 24 systems | One context (and typically one Factory lifecycle) **per measure** |
+| `factory.draw()` | Formats & draws all queued systems once | Draw **only that measure’s** system into its SVG |
+| Cross-bar Curve/Tie/Hairpin/Pedal | Drawn in shared page space | **Deferred** |
+| Title / lettering / ossia | Page-level, after draw | Deferred until page composition (ossia may attach to measure 3 later) |
+
+### Adaptation strategy (preserve algorithms)
+
+1. **Measure renderer API** (conceptual): given bar index + context (key, time, clefs, show signatures?, width, stave spacing) → populate one System → format → draw into that measure’s `SVGContext`.
+2. **Localize coordinates:** map Ballade’s measure width `(edges[i+1]-edges[i])*scale` to SVG `width`; place staves with local `x`/`y` padding instead of page `edges[i]*scale` / `top*scale`. Keep the same widths and `spaceBetweenStaves` formulas so Formatter input matches VF.
+3. **Signatures:** first bar of a system (and bar 1 time signature) follow Ballade/`measure()` rules via context flags — not by inventing new rules.
+4. **Do not** invent a new spacing engine; call the same `System.format` → `Formatter` path.
+5. **Engine packaging:** copy/adapt VF modules into `src/midgard/engine/` with MIT headers; Ballade data/instructions in `src/midgard/ballade/`.
+
+### Classification of changes
+
+| Category | Examples |
+|----------|----------|
+| **Original VexFlow functionality** (port faithfully) | EasyScore, Voice, ticks/`Fraction`, StaveNote, Stem, Beam, Accidental, System, Formatter, glyphs/Bravura, clef/key/time modifiers, Tuplet, GraceNote, … |
+| **Necessary SVG-only adaptations** | No Canvas backend; SVG-native `Element.measureText` / metrics cache; SVG-only `Renderer` entry |
+| **Necessary midGard architectural adaptations** | Per-measure DIV/SVG host; local coordinates; Factory/context lifecycle per measure; **Measure 0** vs ordinary measures (display vs context); content-sized M0 width; no artificial barline between Type A M0 and M1 |
+| **Deferred** | Cross-measure slurs/ties/hairpins/pedals; HTML/CSS page/systems composition; title/dedication/lettering; ossia; mid-piece signature changes; full 24-measure gallery polish |
+
+---
+
+## 5. Original Ballade execution path (reference)
+
+Upstream source of truth for **musical content** and VF engraving of modifiers:
+
+```
+ChopinBallade.draw(VF, factory)
+  EasyScore(+ quiet) → for each row/edge: measure()
+    System → makeVoice RH/LH → addStave ×2
+    if first in system: addClef + addKeySignature; if bar===1: addTimeSignature
+    brace / barline connectors
+  decorate() / pedals / lettering / ossia  → DEFER for early midGard
+```
+
+### midGard split of the first System
+
+| Upstream (one System) | midGard |
+|-----------------------|---------|
+| Begin modifiers: clef, key, time on bar 1 | **Measure 0** SVG (Type A) |
+| Voices = `bars[0]` music | **Measure 1** SVG |
+| Brace on first measure of system | Brace on Measure 0 |
+| `singleRight` barline after bar 1 | Right barline on Measure 1 (not between M0 and M1) |
+| Fixed width from `edges` | M0: content/auto width; M1: may use VF edge span or auto later |
+
+System breaks (future composition; song-level numbering unchanged):
+
+```
+[0 + 1–6], [7–12], [13–16], [17–20], [21–24]
+```
+
+---
+
+## 6. Musical context vs graphical display
+
+| Concern | Measure 0 (Ballade) | Measure 1+ |
+|---------|---------------------|------------|
+| Display clefs / key / time | Yes | No (initial signatures) |
+| Know active clefs | Yes (defines them) | Yes (context input) |
+| Know key / key signature | Yes (`Ab`) | Yes |
+| Know time signature | Yes (`6/8`) | Yes |
+| Notes / rests | No (Type A) | Yes |
+
+Implementation sketch (Phase B): a small immutable `MeasureContext` `{ clefs, key, timeSignature, … }` produced by Measure 0 / song setup and passed into ordinary measure engraving. Display flags (`showClef`, `showKey`, `showTime`) are separate from context values.
+
+---
+
+## 7. First milestone requirements (Measure 0 + Measure 1)
+
+### Measure 0 (Type A)
+
+| Item | Detail |
+|------|--------|
+| Host | Own DIV + SVG (`data-measure="0"`) |
+| Staves | Treble + bass, brace |
+| Modifiers | `addClef` / `addKeySignature('Ab')` / `addTimeSignature('6/8')` via VF APIs |
+| Notes | None — no filler rests |
+| Width | Derived from begin-modifier extents (VF `getNoteStartX` / `formatBegModifiers` / padding) — not a magic constant |
+| Barlines | No artificial barline separating M0 from M1 |
+| Time | No musical duration |
+
+### Measure 1 (ordinary)
+
+| Item | Detail |
+|------|--------|
+| Host | Own DIV + SVG (`data-measure="1"`) |
+| Music | RH `Eb4/q, F4/8, (Eb4 G4)/8, (Eb4 Ab4)/8, (Eb4 Bb4)/8` · LH `D3/q/r, D4/8, Db4/8, C4/8, G3/8` |
+| Beams | `autoBeam` with `[Fraction(3, 8)]` |
+| Accidentals | `applyAccidentals(..., 'Ab')` using context key |
+| Display signatures | **No** |
+| Context | Clefs treble/bass, key Ab, time 6/8 |
+| Layout | Right barline; width comparable to VF first-measure **note field** (original edge span minus signature inset, or Formatter-driven) |
+
+**Visual check:** place M0 then M1 horizontally; compare to system 1 left side of `ballade.webp` (signatures + first bar music).
+
+---
+
+## 8. Features by later measures (growth drivers)
+
+| Measures | New demands (examples) |
+|----------|------------------------|
+| 0 | Dual stave, clef/key/time modifiers, brace, content width (no notes) |
+| 1 | Chords, rests, beams, Formatter, context without redrawing signatures |
+| 3, 5, 19–20, 23–24 | Multiple voices / `quiet` |
+| 3, 22 | Grace notes |
+| 9, 13 | Inline treble `ClefNote`, end bass clef |
+| 14 | Tuplet 7:5 |
+| Various | Articulations, strokes (intra-bar first) |
+| Type B songs (later) | Anacrusis notes inside Measure 0 |
+
+---
+
+## 9. Proposed `src/` layout (Phase B+)
+
+```text
+src/
+  main.ts                 # Host: Measure 0 + Measure 1 inspection view
+  style.css
+
+  midgard/
+    engine/
+      # Adapted VF 5.11.0 modules (Factory, System, Stave, …)
+      measureHost.ts      # Already: one DIV = one SVG
+
+    ballade/
+      bars.ts             # Ordinary measures 1–24 (unchanged numbering)
+      context.ts          # MeasureContext + display flags
+      measure0.ts         # Type A (Ballade) / later Type B helper
+      measure.ts          # Ordinary measure engraving (makeVoice path)
+      layout.ts           # Optional edge widths for ordinary bars
+```
+
+No runtime imports from `reference/`.
+
+---
+
+## 10. Revised incremental development plan
+
+Each step ends with visual verification against `ballade.webp` / the online demo.
+
+### Phase A — Foundations — **COMPLETE**
+
+| Step | Goal | Status |
+|------|------|--------|
+| A0–A5 | SVG foundation, metrics, Bravura, MeasureHost demo | Done |
+
+Details: `PHASE-A-REPORT.md`.
+
+### Phase B — Measure 0 + Measure 1 — **COMPLETE**
+
+| Step | Goal | Status |
+|------|------|--------|
+| B0 | `MeasureContext` + display flags; two MeasureHosts | Done |
+| B1 | Measure 0 Type A (clefs/Ab/6/8/brace; content width; no notes; no right barline) | Done |
+| B2–B4 | VF note/voice/formatter/EasyScore stack + per-host Factory/System | Done |
+| B5 | Measure 1 music only (`bars[0]`); context on, signatures off | Done |
+| B6 | Side-by-side M0+M1 vs `ballade.webp` | Done |
+
+Details: `PHASE-B-REPORT.md`.
+
+### Phase C — Remaining measures as independent songs
+
+| Step | Goal |
+|------|------|
+| C1 | Render measures 2–6 (system 1 peers) as separate DIV/SVGs; add features only as needed |
+| C2 | Measures 7–12 — mid-measure clefs, stem heuristics, etc. |
+| C3 | Measures 13–16 — tuplet (14), clef returns |
+| C4 | Measures 17–20 — multi-voice patterns |
+| C5 | Measures 21–24 — graces / octaves as required |
+| C6 | Intra-measure decorations (articulations, strokes, fingerings, **intra-bar** slurs/ties) using full VF modules |
+
+### Phase D — Deferred (explicitly later)
+
+| Step | Goal |
+|------|------|
+| D1 | Cross-measure ties/slurs/hairpins/pedals (multi-SVG strategy) |
+| D2 | HTML/CSS system & page composition (Ballade page layout) |
+| D3 | Title, dedication, tempo, composer lettering |
+| D4 | Ossia under measure 3 |
+| D5 | midGard architectural evolution beyond fidelity foundation |
+
+---
+
+## 11. Technical challenges & open risks
+
+| Challenge | Severity | Mitigation |
+|-----------|----------|------------|
+| Canvas metrics in upstream SVG path | Addressed in Phase A | SVG-native `TextMetricsCache` |
+| Possible metric deltas vs VF Canvas | Medium | Compare M0+M1 to `ballade.webp` |
+| **Measure 0 width without voices** | Medium | Use VF begin-modifier / `getNoteStartX` / padding; avoid inventing widths; System `autoWidth` when Type B has voices |
+| **Seamless M0→M1 join** | Medium | Suppress artificial barline between them; align stave Y/spacing; later CSS abutment |
+| M1 width vs VF edge that included signatures | Medium | Subtract signature inset or size M1 note field to match reference crop |
+| Context vs display discipline | Low | Explicit `MeasureContext` + display flags |
+| Cross-measure notation | High (later) | Deferred |
+| Mid-piece / new-system courtesy signatures | Later | Not Measure 0; separate feature |
+| Type B anacrusis (other songs) | Later | Same Measure 0 host; partial-duration Voice |
+
+### Missing / not required now
+
+- Previous midGard multi-SVG slur code — Phase D  
+- npm `vexflow` — **do not install**  
+- Editing `reference/` — **forbidden**
+
+---
+
+## 12. Progress checklist
+
+- [x] VexFlow **5.11.0** reference + Ballade assets  
+- [x] Phase A — SVG foundation  
+- [x] Measure 0 architecture investigated & documented  
+- [x] Ballade confirmed **Type A** (no anacrusis; no notes moved from m1)  
+- [x] **Phase B** — Engrave Measure 0 + Measure 1  
+- [x] No VexFlow npm package; no runtime imports from `reference/`  
+- [ ] **Phase C** — Remaining measures as independent songs (awaiting approval)  
+
+---
+
+## 13. Approval ask
+
+Phase B is complete. Please review `PHASE-B-REPORT.md` and the side-by-side Measure 0 + Measure 1 demo before approving **Phase C**.
+
+---
+
+*End of plan.*
