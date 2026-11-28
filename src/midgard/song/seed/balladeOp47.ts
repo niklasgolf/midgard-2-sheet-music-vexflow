@@ -352,5 +352,5 @@ export const BALLADE_CONVERSION_CHECKLIST: Array<{ item: string; status: 'comple
   { item: 'Page rows (measureRows)', status: 'complete', notes: 'header.measureRows mirrors VF 5.11.0 systems + Measure 0' },
   { item: 'Page edges/scale Y', status: 'excluded', notes: 'Absolute page Y/edges — not music; firstMeasureSpan hint only' },
   { item: 'Absolute hairpin/pedal baselines', status: 'excluded', notes: 'Computed engraving layout' },
-  { item: 'Bass short stem heuristic (bars 9–20)', status: 'partial', notes: 'Stem direction stored; fixed length 16 deferred to engraver' },
+  { item: 'Bass short stem heuristic (bars 9–20)', status: 'complete', notes: 'stem=up stored; engraver applies length 16 + Stem.DOWN on low bass entrance' },
 ];

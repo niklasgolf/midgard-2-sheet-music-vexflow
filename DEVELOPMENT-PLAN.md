@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase C1.2 complete — first musical row (Measures 0–6).  
+**Status:** Phase C2 complete — second musical row (Measures 0–12).  
 **Date:** 2026-11-28  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -8,7 +8,8 @@
 **Phase C0 detail:** See `PHASE-C0-REPORT.md` / `PHASE-C0-PLAN.md`  
 **Phase C1.1 detail:** See `PHASE-C1.1-REPORT.md`  
 **Measure row layout:** See `PHASE-MEASURE-ROWS-REPORT.md`  
-**Phase C1.2 detail:** See `PHASE-C1.2-REPORT.md`
+**Phase C1.2 detail:** See `PHASE-C1.2-REPORT.md`  
+**Phase C2 detail:** See `PHASE-C2-REPORT.md`
 
 ---
 
@@ -458,7 +459,7 @@ Details: `PHASE-C0-REPORT.md`. Musical core = JSON `EasyScoreCompositionSpec` + 
 | **C1.1** | Engrave Measures 0–5 + intra-measure decorations (fingerings, stroke, hairpins, grace, M3 ossia) from stored Song | **Done** — see `PHASE-C1.1-REPORT.md` |
 | **Measure rows** | Permanent `Song.header.measureRows` layout; Ballade page-1 systems from VF 5.11.0; remove hardcoded 3/row | **Done** — see `PHASE-MEASURE-ROWS-REPORT.md` |
 | **C1.2** | Measure 6 — complete first Song row (M0–M6) | **Done** — see `PHASE-C1.2-REPORT.md` |
-| C2 | Measures 7–12 — mid-measure clefs, stem heuristics, etc. | Not started |
+| **C2** | Measures 7–12 — mid-measure clefs, short bass stems, pedals, articulations/dynamics | **Done** — see `PHASE-C2-REPORT.md` |
 | C3 | Measures 13–16 — tuplet (14), clef returns | Not started |
 | C4 | Measures 17–20 — multi-voice patterns | Not started |
 | C5 | Measures 21–24 — graces / octaves as required | Not started |
@@ -473,7 +474,7 @@ Ballade Op. 47 opening page (VF 5.11.0 systems + midGard Measure 0):
 [[0,1,2,3,4,5,6], [7..12], [13..16], [17..20], [21..24]]
 ```
 
-The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C1.2 completes the first row (M0–M6)**.
+The general engraver reads the selected Song’s plan (never hardcodes Ballade). Progressive rendering filters the plan to engraved measures only — **C2 completes the first two rows (M0–M12)**.
 
 ### Phase D — Deferred (explicitly later)
 
@@ -521,15 +522,16 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase C1.1** — Engrave Measures 0–5 + intra-measure decorations (incl. M3 ossia)  
 - [x] **Database-driven measure rows** — `header.measureRows`; Ballade VF page systems  
 - [x] **Phase C1.2** — Measure 6; first Song row complete (M0–M6)  
-- [ ] **Phase C1 remainder** — Measures 7–24 from stored Song  
+- [x] **Phase C2** — Measures 7–12; second Song row complete (M0–M12)  
+- [ ] **Phase C remainder** — Measures 13–24 from stored Song  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **C1.2** is ready for visual review (`PHASE-C1.2-REPORT.md`).  
-Confirm Measures **0–6** on one row before approving C2 (Measures 7–12).
+Phase **C2** is ready for visual review (`PHASE-C2-REPORT.md`).  
+Confirm Measures **0–12** in two rows (M0–M6 · M7–M12) before approving C3 (Measures 13–16).
 
 ---
 

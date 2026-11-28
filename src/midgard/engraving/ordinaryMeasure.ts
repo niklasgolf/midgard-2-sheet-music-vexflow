@@ -4,7 +4,7 @@
  * Applies intra-measure decorations from the Song composition (attachments / spans / ossia).
  */
 
-import { Accidental, Factory, Fraction, MeasureHost } from '../engine';
+import { Accidental, Factory, Fraction, MeasureHost, Stem, isStaveNote } from '../engine';
 import type { Note, Stave, StemmableNote, SVGContext, Tickable, Voice } from '../engine';
 import type {
   EasyScoreStaffState,
@@ -20,6 +20,7 @@ import {
   applyPreFormatAttachments,
   drawMeasureOssias,
   placeHairpinBaselines,
+  placePedalBaselines,
   type MeasureDecorationContext,
 } from './applyDecorations';
 import type { MeasureContext, MeasureDisplayOptions } from './context';
@@ -211,8 +212,46 @@ function makeVoiceFromSpec(
     }
   }
 
+  // VF Ballade makeVoice: low bass entrances that keep room for pedal glyphs use a
+  // short downward stem on the first note while the rest of the voice may stem up
+  // (including after an inline treble clef). Driven by stored stem='up' + low pitch,
+  // not by Ballade bar numbers.
+  applyLowBassEntranceStem(clef, stem, built.notes);
+
   const voice = score.voice(built.items, { time: timeSignature });
   return { notes: built.notes, voice };
+}
+
+/** True when a voice string/content inserts a mid-measure treble clef. */
+function voiceHasInlineTrebleClef(spec: SerializableVoiceSpec): boolean {
+  if (typeof spec.notes === 'string') return /;treble;/.test(spec.notes);
+  return spec.notes.some(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      'change' in item &&
+      (item as { change?: { clef?: string } }).change?.clef === 'treble'
+  );
+}
+
+/**
+ * Short down-stem on a low bass entrance (VF: setStemLength(16).setStemDirection(-1)).
+ * Applies when the voice was authored with stem 'up' (high continuation) but opens low.
+ */
+function applyLowBassEntranceStem(
+  clef: string,
+  stem: string,
+  notes: StemmableNote[]
+): void {
+  if (clef !== 'bass' || stem !== 'up' || !notes[0] || !isStaveNote(notes[0])) return;
+  const first = notes[0];
+  const low = first.keys.some((key) => {
+    const m = /\/(\d+)/.exec(key);
+    return m !== null && Number(m[1]) <= 2;
+  });
+  if (!low) return;
+  first.setStemLength(16);
+  first.setStemDirection(Stem.DOWN);
 }
 
 export function renderOrdinaryMeasure(options: RenderOrdinaryMeasureOptions): RenderOrdinaryMeasureResult {
@@ -279,6 +318,11 @@ export function renderOrdinaryMeasure(options: RenderOrdinaryMeasureOptions): Re
     if (display.showClefs) stave.addClef(clef);
     if (display.showKeySignature) stave.addKeySignature(context.key);
     if (display.showTimeSignature) stave.addTimeSignature(context.timeSignature);
+    // After an inline treble excursion on the bass staff, restore bass at the bar end
+    // (VF Ballade: stave.addEndClef('bass', 'small') when the LH used ;treble;).
+    if (clef === 'bass' && measure.voices.some(voiceHasInlineTrebleClef)) {
+      stave.addEndClef('bass', 'small');
+    }
     Accidental.applyAccidentals(
       built.map((b) => b.voice),
       context.key
@@ -303,15 +347,18 @@ export function renderOrdinaryMeasure(options: RenderOrdinaryMeasureOptions): Re
       }
     : undefined;
 
-  let hairpins: ReturnType<typeof applyIntraMeasureSpans> = [];
+  let spanResult: ReturnType<typeof applyIntraMeasureSpans> = { hairpins: [], pedals: [] };
   if (decorationCtx) {
     applyPreFormatAttachments(decorationCtx);
-    hairpins = applyIntraMeasureSpans(decorationCtx);
+    spanResult = applyIntraMeasureSpans(decorationCtx);
   }
 
   // Format once so stave Y, note X, and autoWidth are known before drawing.
   system.setContext(ctx).format();
-  if (decorationCtx) placeHairpinBaselines(hairpins, staveByHand);
+  if (decorationCtx) {
+    placeHairpinBaselines(spanResult.hairpins, staveByHand);
+    placePedalBaselines(spanResult.pedals, staveByHand);
+  }
 
   // Ensure the host is at least as wide as the formatted system before draw.
   // Final size is determined after draw via fitToContent (true ink bounds).

@@ -10,6 +10,7 @@
 import {
   Accidental,
   Factory,
+  PedalMarking,
   StaveHairpin,
   Stroke,
   TextDynamics,
@@ -17,6 +18,7 @@ import {
   type Note,
   type RenderContext,
   type Stave,
+  type StaveNote,
   type StemmableNote,
 } from '../engine';
 import type {
@@ -149,24 +151,30 @@ export function applyPreFormatAttachments(ctx: MeasureDecorationContext): void {
   }
 }
 
+export interface IntraMeasureSpanResult {
+  hairpins: StaveHairpin[];
+  pedals: PedalMarking[];
+}
+
 /**
- * Queue intra-measure Curve / StaveTie / StaveHairpin before draw.
- * Returns hairpins so the caller can set between-hand baselines after format.
+ * Queue intra-measure hairpins / pedals (and other non-slur continuous marks) before draw.
  *
  * midGard notation philosophy: maximum musical precision, minimum visual distraction.
- * Traditional slur/tie curves are not prioritized — endpoints stay in the Song DB for a
- * future cross-boundary continuation marking system. Intra-measure hairpins still draw.
+ * Traditional slur/tie curves are not drawn — endpoints stay in the Song DB for a
+ * future cross-boundary continuation marking system.
  */
-export function applyIntraMeasureSpans(ctx: MeasureDecorationContext): StaveHairpin[] {
+export function applyIntraMeasureSpans(ctx: MeasureDecorationContext): IntraMeasureSpanResult {
   const { factory, noteById, composition, ordinaryMeasure } = ctx;
   const hairpins: StaveHairpin[] = [];
+  const pedals: PedalMarking[] = [];
 
   for (const span of composition.continuous?.spans ?? []) {
     if (!bothEndsPresent(noteById, span.from, span.to)) continue;
     if (barFromNoteId(span.from) !== ordinaryMeasure) continue;
     // Skip traditional slur/tie drawing; preserve data only (continuation system later).
     if (span.kind === 'slur' || span.kind === 'tie') continue;
-    applyContinuousSpan(factory, noteById, span);
+    const pedal = applyContinuousSpan(factory, noteById, span);
+    if (pedal) pedals.push(pedal);
   }
 
   for (const span of composition.spans ?? []) {
@@ -177,40 +185,28 @@ export function applyIntraMeasureSpans(ctx: MeasureDecorationContext): StaveHair
     if (hairpin) hairpins.push(hairpin);
   }
 
-  return hairpins;
+  return { hairpins, pedals };
 }
 
 function applyContinuousSpan(
   factory: Factory,
   noteById: Map<string, Note>,
   span: SerializableContinuousSpan
-): void {
+): PedalMarking | undefined {
   const from = noteById.get(span.from)!;
   const to = noteById.get(span.to)!;
-  if (span.kind === 'slur') {
-    const above = span.side !== 'below';
-    factory.Curve({
-      from,
-      to,
-      options: {
-        openingDirection: above ? 'down' : 'up',
-        position: 'auto',
-        positionEnd: 'auto',
-        yShift: 5,
-        cps: [
-          { x: 0, y: 12 },
-          { x: 0, y: 12 },
-        ],
-      },
+  if (span.kind === 'pedal') {
+    if (!isStaveNote(from) || !isStaveNote(to)) return undefined;
+    const style = span.pedalStyle === 'bracket' ? 'bracket' : 'text';
+    const pedal = factory.PedalMarking({
+      notes: [from as StaveNote, to as StaveNote],
+      options: { style },
     });
-  } else if (span.kind === 'tie') {
-    factory.StaveTie({
-      from,
-      to,
-      firstIndexes: span.fromHead !== undefined ? [span.fromHead] : undefined,
-      lastIndexes: span.toHead !== undefined ? [span.toHead] : undefined,
-    });
+    pedal.setFontSize(27);
+    return pedal;
   }
+  // Other continuous kinds (beam, ottava, …) are not yet drawn from Song spans.
+  return undefined;
 }
 
 function applyComposeSpan(
@@ -257,6 +253,24 @@ export function placeHairpinBaselines(
   const midY = (staves.treble.getBottomLineBottomY() + staves.bass.getYForLine(0)) / 2;
   for (const hairpin of hairpins) {
     hairpin.setLayoutBaseline(midY);
+  }
+}
+
+/**
+ * Place text pedals below the bass staff, clearing the low-octave stem
+ * (VF Ballade pedals(): max(stave baseline, stemTop + 23)).
+ */
+export function placePedalBaselines(
+  pedals: readonly PedalMarking[],
+  staves: { bass?: Stave }
+): void {
+  if (!pedals.length || !staves.bass) return;
+  const staveFloor = staves.bass.getYForBottomText(1);
+  for (const pedal of pedals) {
+    const first = pedal.getNotes()[0];
+    const stemTop = first?.getStemExtents()?.topY;
+    const y = Math.max(staveFloor, (stemTop ?? staveFloor) + 23);
+    pedal.setLayoutBaseline(y);
   }
 }
 

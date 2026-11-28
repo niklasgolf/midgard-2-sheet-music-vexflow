@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase C1.2
- * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M6 (first Song row).
+ * midGard Sheet Music v2 — Phase C2
+ * Song database (IndexedDB) → SongRepository → general piano engraver → M0–M12 (two Song rows).
  */
 
 import './style.css';
@@ -10,6 +10,7 @@ import {
   checkRowStaffAlignment,
   engraveSong,
 } from './midgard/engraving';
+import { barFromNoteId } from './midgard/engraving/noteIds';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
@@ -527,12 +528,13 @@ async function renderSong(
   measuresRoot.innerHTML = '';
   const canvasesBefore = countCanvases();
 
-  const maxOrdinary = 6;
+  const maxOrdinary = 12;
   const engraved = engraveSong(song, { parent: measuresRoot, maxOrdinaryMeasure: maxOrdinary });
-  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..6
+  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..12
   const m0 = engraved.measures[0];
   const m1 = engraved.measures[1];
   const m6 = engraved.measures[6];
+  const m9 = engraved.measures[9];
 
   const rows = measuresRoot.querySelectorAll(':scope > .measures-row');
   const measureDivs = measuresRoot.querySelectorAll('.measure');
@@ -554,15 +556,21 @@ async function renderSong(
       : `fail: expected row counts [${expectedCounts.join(',')}], found rows=${rows.length} counts=[${rowCounts.join(',')}]`
   );
   results.push(
-    rows.length === 1 && rowCounts[0] === 7
-      ? 'ok: first Song row is complete — M0–M6 in one measures-row'
-      : `fail: expected single first-row of 7 for M0–M6, got rows=${rows.length} counts=[${rowCounts.join(',')}]`
+    rows.length === 2 && rowCounts[0] === 7 && rowCounts[1] === 6
+      ? 'ok: two Song rows — M0–M6 and M7–M12'
+      : `fail: expected rows 7+6, got rows=${rows.length} counts=[${rowCounts.join(',')}]`
   );
   const firstRowNums = rows[0]?.getAttribute('data-measure-numbers');
+  const secondRowNums = rows[1]?.getAttribute('data-measure-numbers');
   results.push(
     firstRowNums === '0,1,2,3,4,5,6'
       ? 'ok: first measures-row data-measure-numbers=0,1,2,3,4,5,6'
       : `fail: first row measure numbers ${firstRowNums}`
+  );
+  results.push(
+    secondRowNums === '7,8,9,10,11,12'
+      ? 'ok: second measures-row data-measure-numbers=7,8,9,10,11,12'
+      : `fail: second row measure numbers ${secondRowNums}`
   );
 
   const appEl = document.querySelector<HTMLElement>('#app');
@@ -640,7 +648,7 @@ async function renderSong(
     );
   }
 
-  // Stable note IDs present for M1–M6 from stored composition.
+  // Stable note IDs present for M1–M12 from stored composition.
   for (let ordinary = 1; ordinary <= maxOrdinary; ordinary++) {
     const m = engraved.measures[ordinary];
     const ids = m.noteIds ?? [];
@@ -652,7 +660,7 @@ async function renderSong(
     );
   }
 
-  // Intra-measure decorations: hairpins M1/M2, stroke M2, grace+ossia M3, multi-voice M3/M5, stroke+fingering M6.
+  // Intra-measure decorations retained from C1.x.
   const m2Ids = engraved.measures[2]?.noteIds ?? [];
   results.push(
     m2Ids.includes('l2-0-2')
@@ -700,19 +708,73 @@ async function renderSong(
       ? `ok: Measure 6 has RH+LH (voices=${m6?.voices?.length})`
       : `fail: Measure 6 voice count ${m6?.voices?.length}`
   );
-  // Cross-measure slur/tie/hairpin endpoints involving M6 stay in the Song DB only.
-  const m6CrossSpans = (song.music.composition.continuous?.spans ?? []).filter(
-    (s) =>
-      (s.from.startsWith('r6-') ||
-        s.from.startsWith('l6-') ||
-        s.to.startsWith('r6-') ||
-        s.to.startsWith('l6-')) &&
-      (s.kind === 'slur' || s.kind === 'tie')
+
+  // C2 — second-row challenges: mid-measure clef (M9), dynamics, articulations, pedals, octaves.
+  const bass9 = song.music.composition.staves.find((s) => s.id === 'bass')?.measures[8];
+  const m9BassNotes = bass9?.voices[0]?.notes;
+  results.push(
+    typeof m9BassNotes === 'string' && /;treble;/.test(m9BassNotes)
+      ? 'ok: Measure 9 LH stores mid-measure ;treble; clef change in Song'
+      : 'fail: Measure 9 LH missing ;treble; in stored composition'
+  );
+  const m9Ids = m9?.noteIds ?? [];
+  results.push(
+    m9Ids.includes('r9-0-0') && m9Ids.includes('l9-0-0')
+      ? 'ok: Measure 9 exposes RH octave and LH low-octave note IDs'
+      : `fail: Measure 9 IDs incomplete (${m9Ids.slice(0, 6).join(',')})`
+  );
+  const m9Svg = m9?.host.getSvg();
+  const m9HasEndClef = !!m9Svg && [...m9Svg.querySelectorAll('g')].some((g) => {
+    const cls = g.getAttribute('class') ?? '';
+    return cls.includes('clef') || cls.includes('Clef');
+  });
+  // End clef is a StaveModifier; also accept any clef glyph group inside M9 SVG (inline + end).
+  results.push(
+    m9HasEndClef || (m9Svg?.innerHTML.includes('clef') ?? false)
+      ? 'ok: Measure 9 SVG includes clef graphics (inline treble and/or end bass)'
+      : 'fail: Measure 9 SVG missing clef graphics'
+  );
+
+  const row2Pedals = (song.music.composition.continuous?.spans ?? []).filter(
+    (s) => s.kind === 'pedal' && barFromNoteId(s.from) >= 9 && barFromNoteId(s.from) <= 12
   );
   results.push(
-    m6CrossSpans.length > 0
-      ? `ok: Measure 6 cross-boundary slur/tie data preserved in Song (${m6CrossSpans.length} spans; not drawn — continuation deferred)`
-      : 'fail: Measure 6 missing stored cross-boundary slur/tie spans'
+    row2Pedals.length === 4
+      ? 'ok: Measures 9–12 pedal spans present in Song (4)'
+      : `fail: expected 4 pedals in M9–M12, found ${row2Pedals.length}`
+  );
+
+  const row2Dynamics = (song.music.composition.noteAttachments ?? []).filter(
+    (a) =>
+      a.kind === 'dynamic' &&
+      (a.noteId.startsWith('r9-') || a.noteId.startsWith('r10-') || a.noteId.startsWith('r11-'))
+  );
+  results.push(
+    row2Dynamics.length >= 3
+      ? `ok: Measures 9–11 dynamic attachments present (${row2Dynamics.map((d) => (d as { text: string }).text).join(', ')})`
+      : 'fail: missing f / meno f / p dynamics for M9–M11'
+  );
+
+  const row2Arts = (song.music.composition.noteAttachments ?? []).filter(
+    (a) => a.kind === 'articulation' && barFromNoteId(a.noteId) >= 9 && barFromNoteId(a.noteId) <= 12
+  );
+  results.push(
+    row2Arts.length >= 4
+      ? `ok: Measures 9–12 articulation attachments present (${row2Arts.length})`
+      : `fail: expected articulations on M9–M12, found ${row2Arts.length}`
+  );
+
+  // Cross-boundary slur/tie data preserved (not drawn).
+  const crossSlurTie = (song.music.composition.continuous?.spans ?? []).filter((s) => {
+    if (s.kind !== 'slur' && s.kind !== 'tie') return false;
+    const a = barFromNoteId(s.from);
+    const b = barFromNoteId(s.to);
+    return (a >= 7 && a <= 12) || (b >= 7 && b <= 12);
+  });
+  results.push(
+    crossSlurTie.length > 0
+      ? `ok: row-2-region slur/tie data preserved in Song (${crossSlurTie.length} spans; not drawn — continuation deferred)`
+      : 'fail: missing stored slur/tie spans touching Measures 7–12'
   );
 
   // Graphical bounds: every measure SVG must fully contain its own ink.
@@ -788,10 +850,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase C1.2 — first musical row complete (Measures 0–6) from IndexedDB
-        (Chopin Ballade No. 3 opening). Row layout from Song.header.measureRows.
+        Phase C2 — Measures 0–12 from IndexedDB (Chopin Ballade No. 3 opening).
+        Two rows from Song.header.measureRows (M0–M6 · M7–M12).
       </p>
-      <span class="phase-badge">Phase C1.2 · M0–M6 · SVG only</span>
+      <span class="phase-badge">Phase C2 · M0–M12 · SVG only</span>
     </header>
     <div id="library"></div>
     <div id="sheet" class="sheet" aria-label="Selected song measures">
