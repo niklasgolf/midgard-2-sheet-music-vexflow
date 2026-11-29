@@ -5,7 +5,8 @@
  * Sheet music mode: no technical chrome; measures abut as one clean sheet.
  */
 
-export const MEASURE_FRAMES_STORAGE_KEY = 'midgard.measureFrames';
+/** F6 key — ignore legacy midgard.measureFrames so startup stays frame-free. */
+export const MEASURE_FRAMES_STORAGE_KEY = 'midgard.measureFrames.f6';
 
 export type MeasureFramesMode = 'analysis' | 'sheet';
 
@@ -20,7 +21,7 @@ export function readStoredMeasureFramesMode(): MeasureFramesMode {
   } catch {
     /* private mode / blocked storage */
   }
-  return 'sheet'; // default: Sheet music mode
+  return 'sheet'; // default: Sheet music mode (frames off)
 }
 
 export function storeMeasureFramesMode(mode: MeasureFramesMode): void {

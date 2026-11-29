@@ -1,41 +1,52 @@
 /**
- * midGard Special Staff — independent left-column UI.
- * Phase F5: dual full + minimized staff versions; CSS toggle switches instantly.
+ * midGard Special Staff — one dual-version row host per Song.header.measureRows entry.
+ * Phase F6: all musical rows; minimized default via Maximized staff toggle.
  */
 
 import type { Song } from '../song/types';
 import {
-  engraveMidgardSpecialStaffDual,
+  engraveMidgardSpecialStaffAllRows,
+  specialStaffAllRows,
+  type AllRowsDualEngraveResult,
   type DualMidgardEngraveResult,
   type MidgardEngraveResult,
 } from './engraveSong';
 
-export interface SpecialStaffPanel {
+export interface SpecialStaffRowView {
+  rowIndex: number;
+  measureNumbers: number[];
   el: HTMLElement;
-  measuresEl: HTMLElement;
   fullVersionEl: HTMLElement;
   minimizedVersionEl: HTMLElement;
+  dual: DualMidgardEngraveResult;
+}
+
+export interface SpecialStaffPanel {
+  /** Outer wrapper (legacy single-panel callers); contains all row els when used standalone. */
+  el: HTMLElement;
+  rows: SpecialStaffRowView[];
+  dualAll: AllRowsDualEngraveResult;
+  /** First-row dual result (compat). */
   engraved: MidgardEngraveResult | null;
   dual: DualMidgardEngraveResult | null;
   dispose(): void;
 }
 
-/**
- * Mount the Special Staff panel with both staff-range versions pre-engraved.
- */
-export function createSpecialStaffPanel(song: Song): SpecialStaffPanel {
-  const el = document.createElement('aside');
-  el.className = 'special-staff-panel';
-  el.setAttribute('aria-label', 'midGard Special Staff');
+function buildRowShell(
+  rowIndex: number,
+  measureNumbers: number[]
+): Omit<SpecialStaffRowView, 'dual'> {
+  const el = document.createElement('div');
+  el.className = 'special-staff-row';
+  el.dataset.rowIndex = String(rowIndex);
+  el.setAttribute(
+    'aria-label',
+    `midGard Special Staff row ${rowIndex + 1}: measures ${measureNumbers.join(', ')}`
+  );
 
   const measuresEl = document.createElement('div');
   measuresEl.className = 'special-staff-measures';
   measuresEl.setAttribute('role', 'group');
-  const row = song.header.measureRows?.[0] ?? [0, 1];
-  measuresEl.setAttribute(
-    'aria-label',
-    `midGard Special Staff measures ${row.join(', ')}`
-  );
 
   const fullVersionEl = document.createElement('div');
   fullVersionEl.className = 'special-staff-version';
@@ -50,17 +61,47 @@ export function createSpecialStaffPanel(song: Song): SpecialStaffPanel {
   measuresEl.append(fullVersionEl, minimizedVersionEl);
   el.appendChild(measuresEl);
 
-  const dual = engraveMidgardSpecialStaffDual(song, fullVersionEl, minimizedVersionEl);
+  return { rowIndex, measureNumbers, el, fullVersionEl, minimizedVersionEl };
+}
+
+/**
+ * Create dual-version Special Staff hosts for every active musical row and engrave them.
+ */
+export function createSpecialStaffPanel(
+  song: Song,
+  availableMeasureNumbers?: Iterable<number>
+): SpecialStaffPanel {
+  const plan = specialStaffAllRows(song, availableMeasureNumbers);
+  const shells = plan.map((nums, i) => buildRowShell(i, nums));
+
+  const dualAll = engraveMidgardSpecialStaffAllRows(
+    song,
+    shells.map((s) => ({
+      fullParent: s.fullVersionEl,
+      minimizedParent: s.minimizedVersionEl,
+    }))
+  );
+
+  const rows: SpecialStaffRowView[] = shells.map((s, i) => ({
+    ...s,
+    dual: dualAll.rows[i]!,
+  }));
+
+  // Standalone wrapper (used if a caller still mounts one panel).
+  const el = document.createElement('aside');
+  el.className = 'special-staff-panel';
+  el.setAttribute('aria-label', 'midGard Special Staff');
+  for (const row of rows) el.appendChild(row.el);
 
   return {
     el,
-    measuresEl,
-    fullVersionEl,
-    minimizedVersionEl,
-    engraved: dual.full,
-    dual,
+    rows,
+    dualAll,
+    engraved: dualAll.rows[0]?.full ?? null,
+    dual: dualAll.rows[0] ?? null,
     dispose() {
       el.remove();
+      for (const row of rows) row.el.remove();
     },
   };
 }

@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase F5.1 complete — true adaptive staff geometry for minimized Special Staff.  
+**Status:** Phase F6 complete — adaptive midGard Staff for all Song rows; minimized + notation-first defaults.  
 **Date:** 2026-11-29  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -24,7 +24,8 @@
 **Phase F4.1 detail:** See `PHASE-F4.1-REPORT.md`  
 **Phase F4.2 detail:** See `PHASE-F4.2-REPORT.md`  
 **Phase F5 detail:** See `PHASE-F5-REPORT.md`  
-**Phase F5.1 detail:** See `PHASE-F5.1-REPORT.md`
+**Phase F5.1 detail:** See `PHASE-F5.1-REPORT.md`  
+**Phase F6 detail:** See `PHASE-F6-REPORT.md`
 
 ---
 
@@ -515,7 +516,8 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **F4.2** | midGard chromatic ledger rules + native VF ledger stroke rendering | **Done** — see `PHASE-F4.2-REPORT.md` |
 | **F5** | Adaptive staff range — dual full/minimized versions; Minimize staff toggle | **Done** — see `PHASE-F5-REPORT.md` |
 | **F5.1** | True adaptive geometry — margins, white zones, annotations, pads from retained groups | **Done** — see `PHASE-F5.1-REPORT.md` |
-| F6+ | Further Special Staff rows / mathematical time / hand distinction (later) | Not started |
+| **F6** | All Song rows on Special Staff; minimized default; inspector hidden by default | **Done** — see `PHASE-F6-REPORT.md` |
+| F7+ | Mathematical time / further hand distinction / continuation (later) | Not started |
 
 ### Phase D — Deferred (explicitly later)
 
@@ -580,14 +582,15 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase F4.2** — Native VF ledger strokes; midGard C♯/D/D♯ ledger rules  
 - [x] **Phase F5** — Adaptive staff range (full + minimized dual versions)  
 - [x] **Phase F5.1** — True adaptive staff geometry (margins / pads / annotations)  
+- [x] **Phase F6** — All Song rows; minimized + notation-first defaults  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **F5.1** is ready for visual review.  
-Confirm minimized shaded margins match the four-group staff (no gray strips through empty pads), annotations sit near the music, the minimized row is clearly shorter than full (≈312 vs ≈417), and the full six-group version remains correct.
+Phase **F6** is ready for visual review.  
+Confirm all five midGard rows (M0–M24) sit left of their traditional rows with independent minimized ranges, Maximized staff / Data inspector / Measure frames start inactive, and toggling them does not re-engrave.
 
 ---
 

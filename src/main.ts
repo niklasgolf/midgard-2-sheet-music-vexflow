@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase F5.1
- * Three-column workspace: Special Staff first row · traditional sheet · Musical Data Inspector.
+ * midGard Sheet Music v2 — Phase F6
+ * Workspace: midGard + traditional score rows · optional Musical Data Inspector.
  */
 
 import './style.css';
@@ -14,7 +14,7 @@ import {
 import { barFromNoteId } from './midgard/engraving/noteIds';
 import { mountScoreWorkspace } from './midgard/inspector';
 import { mountDataInspectorToggle } from './midgard/ui/dataInspectorToggle';
-import { mountMinimizeStaffToggle } from './midgard/ui/minimizeStaffToggle';
+import { mountMaximizedStaffToggle } from './midgard/ui/maximizedStaffToggle';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
@@ -64,6 +64,7 @@ import {
   midgardNoteY,
   pitchesEnharmonicEqual,
   rectOverlapsColoredGroup,
+  specialStaffAllRows,
   specialStaffRowMeasures,
   FULL_STAFF_LAYOUT,
   computeMinimizedStaffLayout,
@@ -540,7 +541,7 @@ function verifyMeasureFrameModes(
 
   // Persistence key present after apply (mount also writes it).
   try {
-    const stored = localStorage.getItem('midgard.measureFrames');
+    const stored = localStorage.getItem('midgard.measureFrames.f6');
     out.push(
       stored === 'on' || stored === 'off'
         ? `ok: measure-frame preference stored in localStorage (${stored})`
@@ -566,11 +567,12 @@ async function renderSong(
   const engraveHost = document.createElement('div');
   engraveHost.className = 'measures';
   const engraved = engraveSong(song, { parent: engraveHost, maxOrdinaryMeasure: maxOrdinary });
+  const engravedMeasureNumbers = engraved.measures.map((m) => m.measureNumber);
   const inspector = mountScoreWorkspace({
     workspace,
     engravedParent: engraveHost,
     song,
-    engravedMeasureNumbers: engraved.measures.map((m) => m.measureNumber),
+    engravedMeasureNumbers,
   });
 
   const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..24
@@ -1145,52 +1147,74 @@ async function renderSong(
       : 'ok: visible Verification panel removed from the pianist interface'
   );
 
-  // midGard Special Staff (F5) — dual full + minimized versions; verify against full by default.
-  const specialStaffEl = workspace.querySelector('.special-staff-panel');
-  const specialTitle = specialStaffEl?.querySelector('.special-staff-title');
-  const fullVersionEl = specialStaffEl?.querySelector(
+  // midGard Special Staff (F6) — all measureRows; dual versions; minimized default.
+  const scoreStack = workspace.querySelector('.workspace-score-stack');
+  const scoreRows = scoreStack?.querySelectorAll(':scope > .score-row') ?? [];
+  const specialRows = scoreStack?.querySelectorAll('.special-staff-row') ?? [];
+  const expectedSpecialRows = specialStaffAllRows(song, engravedMeasureNumbers);
+  const expectedSpecialRow = expectedSpecialRows[0] ?? specialStaffRowMeasures(song);
+  const fullVersionEl = specialRows[0]?.querySelector(
     '.special-staff-version[data-staff-version="full"]'
   );
-  const minimizedVersionEl = specialStaffEl?.querySelector(
+  const minimizedVersionEl = specialRows[0]?.querySelector(
     '.special-staff-version[data-staff-version="minimized"]'
   );
   const specialMeasures = fullVersionEl?.querySelectorAll('.special-staff-measure') ?? [];
-  const specialSvgs = fullVersionEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
+  // Full version for structural checks (24 lines, full height). Attributes work while display:none.
+  const specialSvgs =
+    fullVersionEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
   const minimizedMeasures = minimizedVersionEl?.querySelectorAll('.special-staff-measure') ?? [];
+  // Minimized (visible default) for getBBox / ink / ledger / notehead checks.
   const minimizedSvgs =
     minimizedVersionEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
-  const expectedSpecialRow = specialStaffRowMeasures(song);
+  const allSpecialFullMeasures = scoreStack?.querySelectorAll(
+    '.special-staff-version[data-staff-version="full"] .special-staff-measure'
+  ) ?? [];
+
   results.push(
-    specialStaffEl && !specialTitle
-      ? 'ok: midGard Special Staff panel mounted without temporary title'
-      : specialTitle
-        ? 'fail: temporary Special Staff title still present'
-        : 'fail: midGard Special Staff panel missing'
+    scoreStack
+      ? 'ok: workspace score stack pairs midGard with traditional rows'
+      : 'fail: workspace-score-stack missing'
   );
   results.push(
-    workspace.firstElementChild === specialStaffEl
-      ? 'ok: workspace column order starts with Special Staff (left)'
-      : 'fail: Special Staff is not the leftmost workspace column'
+    scoreRows.length === expectedSpecialRows.length &&
+      specialRows.length === expectedSpecialRows.length
+      ? `ok: midGard Special Staff has ${expectedSpecialRows.length} musical rows`
+      : `fail: scoreRows=${scoreRows.length} specialRows=${specialRows.length} expected=${expectedSpecialRows.length}`
+  );
+  results.push(
+    allSpecialFullMeasures.length === engravedMeasureNumbers.length
+      ? `ok: midGard Special Staff renders all ${engravedMeasureNumbers.length} measures`
+      : `fail: special measures=${allSpecialFullMeasures.length} expected=${engravedMeasureNumbers.length}`
+  );
+  results.push(
+    [...scoreRows].every((row, i) => {
+      const special = row.querySelector('.special-staff-row');
+      const trad = row.querySelector('.sheet-row-segment');
+      return !!special && !!trad && special.nextElementSibling === trad;
+    })
+      ? 'ok: each midGard row sits immediately left of its traditional row'
+      : 'fail: midGard / traditional row pairing incorrect'
   );
   results.push(
     specialMeasures.length === expectedSpecialRow.length &&
       specialSvgs.length === expectedSpecialRow.length
-      ? `ok: midGard Special Staff has ${expectedSpecialRow.length} measure DIVs and SVG roots (first row)`
-      : `fail: Special Staff measures=${specialMeasures.length} svgs=${specialSvgs.length} expected=${expectedSpecialRow.length}`
+      ? `ok: midGard Special Staff row 0 has ${expectedSpecialRow.length} measure DIVs and SVG roots`
+      : `fail: Special Staff row0 measures=${specialMeasures.length} svgs=${specialSvgs.length} expected=${expectedSpecialRow.length}`
   );
   const specialOrder = [...specialMeasures]
     .map((el) => el.getAttribute('data-special-measure'))
     .join(',');
   results.push(
     specialOrder === expectedSpecialRow.join(',')
-      ? `ok: Special Staff measure order is ${specialOrder}`
+      ? `ok: Special Staff row 0 measure order is ${specialOrder}`
       : `fail: Special Staff order ${specialOrder} vs ${expectedSpecialRow.join(',')}`
   );
   results.push(
-    fullVersionEl &&
-      getComputedStyle(fullVersionEl).flexWrap === 'nowrap' &&
-      getComputedStyle(fullVersionEl).display.includes('flex')
-      ? 'ok: Special Staff measures stay on one continuous horizontal row'
+    minimizedVersionEl &&
+      getComputedStyle(minimizedVersionEl).flexWrap === 'nowrap' &&
+      getComputedStyle(minimizedVersionEl).display.includes('flex')
+      ? 'ok: Special Staff measures stay on one continuous horizontal row (minimized default)'
       : 'fail: Special Staff measures row wrapping unexpected'
   );
 
@@ -1290,7 +1314,8 @@ async function renderSong(
         : `fail: Special Staff still has ${verticalStaffLines} vertical line(s)`
     );
 
-    for (const s of specialSvgs) {
+    // Margin geometry is identical on both versions (attributes); ink uses visible minimized (getBBox).
+    for (const s of minimizedSvgs) {
       const svg = s as SVGSVGElement;
       const label = `M${svg.parentElement?.getAttribute('data-special-measure') ?? '?'}`;
       const left = svg.querySelector('[data-margin="left"]');
@@ -1321,8 +1346,12 @@ async function renderSong(
       }
     }
 
-    if (m1Svg) {
-      const m1Accidentals = m1Svg.querySelectorAll('.vf-accidental, [class*="accidental"]').length;
+    const m1MinSvg = minimizedSvgs[1] as SVGSVGElement | undefined;
+    if (m1MinSvg || m1Svg) {
+      const accidentalHost = m1MinSvg ?? (m1Svg as SVGSVGElement);
+      const m1Accidentals = accidentalHost.querySelectorAll(
+        '.vf-accidental, [class*="accidental"]'
+      ).length;
       results.push(
         m1Accidentals === 0
           ? 'ok: Measure 1 ordinary notes display no accidental symbols'
@@ -1331,10 +1360,10 @@ async function renderSong(
     }
 
     // Text placement: placed annotations must not overlap colored groups.
-    // Use effective boxes (getBBox ignores the element's own translate).
+    // Use visible minimized SVGs so getBBox is valid (full version is display:none).
     let textInColor = 0;
     let textChecked = 0;
-    for (const s of specialSvgs) {
+    for (const s of minimizedSvgs) {
       const svg = s as SVGSVGElement;
       const n = Number(svg.parentElement?.getAttribute('data-special-measure'));
       if (n === 0) continue; // M0 time signature may sit on colored bands
@@ -1488,9 +1517,10 @@ async function renderSong(
       );
 
       // No legacy thin gray DOM ledgers; VF paths use stroke-width 2.
+      // Count strokes on the visible minimized version (getBBox needs layout).
       let legacyGray = 0;
       let vfLedgerStrokes = 0;
-      for (const s of specialSvgs) {
+      for (const s of minimizedSvgs) {
         const svg = s as SVGSVGElement;
         legacyGray += svg.querySelectorAll('[data-ledger="midgard"]').length;
         for (const path of svg.querySelectorAll('path')) {
@@ -1590,6 +1620,7 @@ async function renderSong(
       );
 
       const sampleMinSvg = minimizedSvgs[1] as SVGSVGElement | undefined;
+      // Full version stays display:none by default; height attribute is still reliable.
       const sampleFullSvg = specialSvgs[1] as SVGSVGElement | undefined;
       if (sampleMinSvg && sampleFullSvg) {
         const minH = Number(sampleMinSvg.getAttribute('height'));
@@ -1654,19 +1685,54 @@ async function renderSong(
           : 'fail: full vs minimized measure widths diverge'
       );
 
-      // Instant switch: toggling class must not recreate SVG roots.
+      // Instant switch: toggling Maximized staff must not recreate SVG roots.
       const beforeFull = specialSvgs[1];
       const beforeMin = minimizedSvgs[1];
       const appRoot = document.querySelector('#app');
       if (appRoot && beforeFull && beforeMin) {
-        appRoot.classList.add('minimize-staff-on');
+        appRoot.classList.add('maximized-staff-on');
         const midFull = fullVersionEl?.querySelectorAll('.special-staff-measure > svg')[1];
         const midMin = minimizedVersionEl?.querySelectorAll('.special-staff-measure > svg')[1];
-        appRoot.classList.remove('minimize-staff-on');
+        appRoot.classList.remove('maximized-staff-on');
         results.push(
           midFull === beforeFull && midMin === beforeMin
-            ? 'ok: Minimize staff switch does not re-engrave (same SVG roots)'
-            : 'fail: Minimize staff switch replaced SVG roots'
+            ? 'ok: Maximized staff switch does not re-engrave (same SVG roots)'
+            : 'fail: Maximized staff switch replaced SVG roots'
+        );
+      }
+
+      // Per-row adaptive ranges (all Song.header.measureRows).
+      const byRow = (
+        window as unknown as {
+          __midgardStaffLayoutsByRow?: Array<{
+            rowIndex: number;
+            measureNumbers: number[];
+            removedGroups: number[];
+            minimized: { layout: { groups: number[]; staffHeight: number }; renderedHeight: number };
+            full: { layout: { staffHeight: number }; renderedHeight: number };
+          }>;
+        }
+      ).__midgardStaffLayoutsByRow;
+      if (byRow && byRow.length === expectedSpecialRows.length) {
+        const summary = byRow
+          .map((r) => {
+            const g = r.minimized.layout.groups.join('+');
+            return `R${r.rowIndex}:[${g}] fullH=${r.full.renderedHeight} minH=${r.minimized.renderedHeight}`;
+          })
+          .join(' · ');
+        results.push(`ok: per-row adaptive layouts ${summary}`);
+        const bluesOk = byRow.every(
+          (r) =>
+            r.minimized.layout.groups.includes(2) && r.minimized.layout.groups.includes(3)
+        );
+        results.push(
+          bluesOk
+            ? 'ok: every musical row preserves both blue core groups when minimized'
+            : 'fail: a minimized row dropped a blue core group'
+        );
+      } else {
+        results.push(
+          `fail: __midgardStaffLayoutsByRow length ${byRow?.length ?? 0} vs ${expectedSpecialRows.length}`
         );
       }
 
@@ -1739,7 +1805,8 @@ async function renderSong(
   const tradM1 = workspace.querySelector(
     '.workspace-music-stack .measure[data-measure="1"] > svg'
   ) as SVGSVGElement | null;
-  const specialM1 = specialSvgs[1] as SVGSVGElement | undefined;
+  // Use visible minimized M1 for notehead getBBox (full version is display:none by default).
+  const specialM1 = (minimizedSvgs[1] ?? specialSvgs[1]) as SVGSVGElement | undefined;
   if (tradM1 && specialM1) {
     const pathYs = [...tradM1.querySelectorAll('.vf-stave path')]
       .map((p) => {
@@ -1804,7 +1871,7 @@ async function renderSong(
     }
   }
   results.push(
-    specialStaffEl?.querySelectorAll('canvas').length === 0 && countCanvases() === 0
+    scoreStack?.querySelectorAll('canvas').length === 0 && countCanvases() === 0
       ? 'ok: Special Staff / page uses no Canvas'
       : 'fail: Canvas element present (Special Staff or page)'
   );
@@ -1893,16 +1960,24 @@ async function renderSong(
   const appForToggle = document.querySelector<HTMLElement>('#app');
   const wBeforeHide = inspector.musicStack.getBoundingClientRect().width;
   const hBeforeHide = inspector.musicStack.getBoundingClientRect().height;
+  appForToggle?.classList.add('data-inspector-on');
+  inspector.syncHeights();
+  const wShown = inspector.musicStack.getBoundingClientRect().width;
+  const hShown = inspector.musicStack.getBoundingClientRect().height;
   appForToggle?.classList.remove('data-inspector-on');
   const wHidden = inspector.musicStack.getBoundingClientRect().width;
   const hHidden = inspector.musicStack.getBoundingClientRect().height;
+  results.push(
+    Math.abs(wHidden - wBeforeHide) < 1 &&
+      Math.abs(hHidden - hBeforeHide) < 1 &&
+      Math.abs(wShown - wBeforeHide) < 1 &&
+      Math.abs(hShown - hBeforeHide) < 1
+      ? 'ok: showing/hiding Data inspector does not change musical measure dimensions'
+      : `fail: music size changed when toggling inspector (${wBeforeHide}×${hBeforeHide} → shown ${wShown}×${hShown} / hidden ${wHidden}×${hHidden})`
+  );
+  // Temporarily show inspector for Soft Rose / shared-data DOM checks below.
   appForToggle?.classList.add('data-inspector-on');
   inspector.syncHeights();
-  results.push(
-    Math.abs(wHidden - wBeforeHide) < 1 && Math.abs(hHidden - hBeforeHide) < 1
-      ? 'ok: hiding Data inspector does not change musical measure dimensions'
-      : `fail: music size changed when hiding inspector (${wBeforeHide}×${hBeforeHide} → ${wHidden}×${hHidden})`
-  );
 
   const omittedLines = workspace.querySelectorAll('.inspector-omitted');
   results.push(
@@ -1952,6 +2027,9 @@ async function renderSong(
   results.push('ok: Bravura FontFace loaded');
   results.push('ok: general engraver path has no hardcoded Ballade imports');
 
+  // Restore F6 startup presentation: inspector hidden, minimized staff, frames off.
+  appForToggle?.classList.remove('data-inspector-on', 'maximized-staff-on', 'measure-frames-on');
+
   if (alsoSynthetic) {
     const synthRoot = document.createElement('div');
     synthRoot.style.display = 'none';
@@ -1987,10 +2065,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase F5.1 — True adaptive staff geometry for minimized Special Staff.
-        Traditional sheet music and Data Inspector unchanged.
+        Phase F6 — Complete adaptive midGard Staff for all Song rows.
+        Minimized staff and notation-first workspace by default.
       </p>
-      <span class="phase-badge">Phase F5.1 · Adaptive Geometry · Special Staff M0–M6 · Traditional M0–M24</span>
+      <span class="phase-badge">Phase F6 · All Rows · Minimized Default · Traditional M0–M24</span>
     </header>
     <div id="library"></div>
     <div id="workspace" class="workspace" aria-label="Special Staff, sheet music, and musical data inspector"></div>
@@ -2033,30 +2111,30 @@ async function main(): Promise<void> {
     appRoot: app,
     onChange: () => activeInspector?.syncHeights(),
   });
-  const minimizeStaffToggle = mountMinimizeStaffToggle({
+  const maximizedStaffToggle = mountMaximizedStaffToggle({
     libraryRow: library.getRow(),
     appRoot: app,
   });
   results.push(
-    minimizeStaffToggle.button.isConnected &&
-      minimizeStaffToggle.button.nextElementSibling === dataInspectorToggle.button
-      ? 'ok: Minimize staff toggle mounted left of Data inspector'
-      : 'fail: Minimize staff toggle order incorrect'
+    maximizedStaffToggle.button.isConnected &&
+      maximizedStaffToggle.button.nextElementSibling === dataInspectorToggle.button &&
+      dataInspectorToggle.button.nextElementSibling === framesToggle.button
+      ? 'ok: toolbar order Maximized staff · Data inspector · Measure frames'
+      : 'fail: toolbar button order incorrect'
   );
   results.push(
-    minimizeStaffToggle.getMode() === 'off'
-      ? 'ok: Minimize staff defaults to complete staff (off)'
-      : `ok: Minimize staff restored mode=${minimizeStaffToggle.getMode()} from localStorage`
+    maximizedStaffToggle.getMode() === 'off' &&
+      dataInspectorToggle.getMode() === 'off' &&
+      framesToggle.getMode() === 'sheet'
+      ? 'ok: all three toggles start inactive (minimized staff, inspector hidden, frames off)'
+      : `fail: startup modes max=${maximizedStaffToggle.getMode()} inspector=${dataInspectorToggle.getMode()} frames=${framesToggle.getMode()}`
   );
   results.push(
-    dataInspectorToggle.button.isConnected
-      ? 'ok: Data inspector toggle mounted on Song Library row'
-      : 'fail: Data inspector toggle missing'
-  );
-  results.push(
-    framesToggle.button.isConnected
-      ? 'ok: Measure frames toggle mounted on Song Library row'
-      : 'fail: Measure frames toggle missing'
+    !app.classList.contains('data-inspector-on') &&
+      !app.classList.contains('maximized-staff-on') &&
+      !app.classList.contains('measure-frames-on')
+      ? 'ok: #app has no inspector / maximized / frames classes at startup'
+      : 'fail: unexpected #app presentation classes at startup'
   );
   results.push(
     framesToggle.button.getAttribute('aria-pressed') === 'true' ||

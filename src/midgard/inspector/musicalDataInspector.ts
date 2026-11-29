@@ -30,6 +30,8 @@ export interface RowInspectorPanel {
 
 export interface MusicalDataInspectorResult {
   specialStaff: SpecialStaffPanel;
+  /** Paired midGard + traditional rows (dimensionally driven by traditional segments). */
+  scoreStack: HTMLElement;
   musicStack: HTMLElement;
   inspectorStack: HTMLElement;
   panels: RowInspectorPanel[];
@@ -229,10 +231,22 @@ export function mountScoreWorkspace(options: {
 
   const selection = createMeasureSelection(activeRows[0]?.[0] ?? null);
   const sharedEl = renderSharedCard(song);
-  const specialStaff = createSpecialStaffPanel(song);
+  // Engrave every active row (same set as traditional) with dual staff layouts.
+  const specialStaff = createSpecialStaffPanel(song, engravedMeasureNumbers);
 
-  const musicStack = document.createElement('div');
-  musicStack.className = 'workspace-music-stack';
+  if (specialStaff.rows.length !== activeRows.length) {
+    throw new Error(
+      `Special Staff row mismatch: special=${specialStaff.rows.length} plan=${activeRows.length}`
+    );
+  }
+
+  const scoreStack = document.createElement('div');
+  scoreStack.className = 'workspace-score-stack';
+  scoreStack.setAttribute('aria-label', 'midGard and traditional score rows');
+
+  // Compat alias: musicStack points at scoreStack so existing callers keep working.
+  const musicStack = scoreStack;
+  musicStack.classList.add('workspace-music-stack');
 
   const inspectorStack = document.createElement('div');
   inspectorStack.className = 'workspace-inspector-stack';
@@ -253,31 +267,54 @@ export function mountScoreWorkspace(options: {
 
   inspectorStack.append(sharedEl, panelsHost);
 
-  musicRows.forEach((musicRow) => {
+  const segmentEls: HTMLElement[] = [];
+  activeRows.forEach((numbers, i) => {
+    const scoreRow = document.createElement('div');
+    scoreRow.className = 'score-row';
+    scoreRow.dataset.rowIndex = String(i);
+    scoreRow.setAttribute(
+      'aria-label',
+      `Score row ${i + 1}: measures ${numbers.join(', ')}`
+    );
+
+    const specialRow = specialStaff.rows[i]!;
+    // Detach from standalone panel wrapper; mount beside this traditional row.
+    specialRow.el.remove();
+
     const seg = document.createElement('div');
     seg.className = 'sheet-row-segment';
+    const musicRow = musicRows[i];
+    if (!musicRow) {
+      throw new Error(`Missing traditional measures-row for plan row ${i}`);
+    }
     seg.appendChild(musicRow);
-    musicStack.appendChild(seg);
+    segmentEls.push(seg);
+
+    scoreRow.append(specialRow.el, seg);
+    scoreStack.appendChild(scoreRow);
   });
 
   workspace.replaceChildren();
-  // Left → center → right: Special Staff · traditional sheet · Data Inspector.
-  workspace.append(specialStaff.el, musicStack, inspectorStack);
+  // Score stack (midGard | traditional per row) · Data Inspector.
+  workspace.append(scoreStack, inspectorStack);
   engravedParent.replaceChildren();
 
-  const segmentEls = [...musicStack.querySelectorAll<HTMLElement>(':scope > .sheet-row-segment')];
+  function offsetTopWithin(el: HTMLElement, ancestor: HTMLElement): number {
+    const a = ancestor.getBoundingClientRect();
+    const e = el.getBoundingClientRect();
+    return e.top - a.top + ancestor.scrollTop;
+  }
 
   function syncHeights(): void {
-    // Music stack is authoritative: inspector stack + panelsHost match its height only.
-    const musicHeight = musicStack.offsetHeight;
+    // Traditional sheet-row segments remain dimensionally authoritative.
+    const musicHeight = scoreStack.offsetHeight;
     inspectorStack.style.height = `${musicHeight}px`;
     panelsHost.style.height = `${musicHeight}px`;
 
     segmentEls.forEach((seg, i) => {
       const panel = panels[i];
       if (!panel) return;
-      // offsetTop is relative to musicStack; panelsHost shares the same top edge.
-      panel.el.style.top = `${seg.offsetTop}px`;
+      panel.el.style.top = `${offsetTopWithin(seg, scoreStack)}px`;
       panel.el.style.height = `${seg.offsetHeight}px`;
     });
   }
@@ -285,7 +322,7 @@ export function mountScoreWorkspace(options: {
   const ro = new ResizeObserver(() => {
     syncHeights();
   });
-  ro.observe(musicStack);
+  ro.observe(scoreStack);
   for (const seg of segmentEls) ro.observe(seg);
 
   // Measure click → select tab (no re-engrave).
@@ -328,6 +365,7 @@ export function mountScoreWorkspace(options: {
 
   return {
     specialStaff,
+    scoreStack,
     musicStack,
     inspectorStack,
     panels,

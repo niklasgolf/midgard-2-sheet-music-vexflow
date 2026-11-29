@@ -2,7 +2,10 @@
  * Data Inspector column visibility toggle (UI preference — not Song data).
  */
 
-export const DATA_INSPECTOR_STORAGE_KEY = 'midgard.dataInspector';
+/**
+ * F6 key — older `midgard.dataInspector` defaults must not force the inspector open.
+ */
+export const DATA_INSPECTOR_STORAGE_KEY = 'midgard.dataInspector.f6';
 
 /** CSS class on #app when the inspector column is visible. */
 export const DATA_INSPECTOR_CLASS = 'data-inspector-on';
@@ -17,7 +20,7 @@ export function readStoredDataInspectorMode(): DataInspectorMode {
   } catch {
     /* private mode / blocked storage */
   }
-  return 'on';
+  return 'off'; // F6 default: notation-first workspace
 }
 
 export function storeDataInspectorMode(mode: DataInspectorMode): void {

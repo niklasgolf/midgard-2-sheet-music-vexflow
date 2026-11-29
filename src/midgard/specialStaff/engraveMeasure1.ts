@@ -216,6 +216,19 @@ export function engraveMidgardOrdinaryMeasure(
   const allVoices = [...rhBuilt.map((b) => b.voice), ...lhBuilt.map((b) => b.voice)];
   const allNotes = [...rhBuilt.flatMap((b) => b.notes), ...lhBuilt.flatMap((b) => b.notes)];
 
+  // Mid-song / mid-measure traditional clef changes stay in the voice for MIDI
+  // parsing, but must not draw on the unified chromatic staff (pitch is already
+  // encoded by vertical position). Width cleared so they do not steal horizontal space.
+  for (const voice of allVoices) {
+    for (const tickable of voice.getTickables()) {
+      if (tickable.getCategory() !== Category.ClefNote) continue;
+      tickable.setWidth(0);
+      tickable.draw = () => {
+        tickable.setRendered();
+      };
+    }
+  }
+
   const stave = system.addStave({
     voices: allVoices,
     options: {

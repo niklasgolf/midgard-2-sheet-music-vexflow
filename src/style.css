@@ -95,10 +95,9 @@ header p {
 }
 
 /*
- * Three-column workspace:
- *   left  — midGard Special Staff (natural musical size; may widen the app)
- *   center — traditional sheet music (dimensionally authoritative)
- *   right — Musical Data Inspector (absolute panels locked to music row heights)
+ * Workspace:
+ *   score stack — each musical row pairs midGard (left) + traditional (right)
+ *   inspector — absolute panels locked to traditional row heights
  * Wider than the viewport → horizontal scroll (do not shrink notation).
  */
 .workspace {
@@ -113,6 +112,25 @@ header p {
   position: relative;
 }
 
+.workspace-score-stack,
+.workspace-music-stack {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+  width: max-content;
+}
+
+.score-row {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: flex-start;
+  gap: 1.25rem;
+  width: max-content;
+}
+
+.special-staff-row,
 .special-staff-panel {
   flex: 0 0 auto;
   width: max-content;
@@ -127,7 +145,7 @@ header p {
 }
 
 /* ONE MEASURE = ONE DIV = ONE SVG — natural size, staff lines abut.
- * Dual versions stack here; only one is visible (Minimize staff CSS). */
+ * Dual versions stack here; Maximized staff CSS selects which is visible. */
 .special-staff-measures {
   display: block;
   width: max-content;
@@ -153,15 +171,6 @@ header p {
   height: auto;
   max-width: none;
   overflow: visible;
-}
-
-.workspace-music-stack {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1.25rem;
-  width: max-content;
 }
 
 .workspace-inspector-stack {
@@ -320,7 +329,7 @@ header p {
   font: inherit;
 }
 
-.minimize-staff-toggle,
+.maximized-staff-toggle,
 .data-inspector-toggle,
 .measure-frames-toggle {
   flex: 0 0 auto;
@@ -335,25 +344,25 @@ header p {
   cursor: pointer;
 }
 
-.minimize-staff-toggle {
+.maximized-staff-toggle {
   margin-left: auto;
 }
 
-.minimize-staff-toggle:hover,
+.maximized-staff-toggle:hover,
 .data-inspector-toggle:hover,
 .measure-frames-toggle:hover {
   border-color: var(--muted);
 }
 
-.minimize-staff-toggle:focus-visible,
+.maximized-staff-toggle:focus-visible,
 .data-inspector-toggle:focus-visible,
 .measure-frames-toggle:focus-visible {
   outline: 2px solid #80B5E8;
   outline-offset: 2px;
 }
 
-.minimize-staff-toggle.is-pressed,
-.minimize-staff-toggle[aria-pressed='true'],
+.maximized-staff-toggle.is-pressed,
+.maximized-staff-toggle[aria-pressed='true'],
 .data-inspector-toggle.is-pressed,
 .data-inspector-toggle[aria-pressed='true'],
 .measure-frames-toggle.is-pressed,
@@ -363,18 +372,23 @@ header p {
   color: #f4f1ea;
 }
 
-/* Dual Special Staff versions — both engraved; CSS switches visibility only. */
+/* Dual Special Staff versions — both engraved; CSS switches visibility only.
+ * Default (Maximized staff inactive): minimized. Active: complete six-group. */
 .special-staff-version {
   display: flex;
   flex-flow: row nowrap;
   align-items: flex-start;
 }
 
-#app.minimize-staff-on .special-staff-version[data-staff-version='full'] {
+.special-staff-version[data-staff-version='full'] {
   display: none;
 }
 
-#app:not(.minimize-staff-on) .special-staff-version[data-staff-version='minimized'] {
+#app.maximized-staff-on .special-staff-version[data-staff-version='full'] {
+  display: flex;
+}
+
+#app.maximized-staff-on .special-staff-version[data-staff-version='minimized'] {
   display: none;
 }
 
