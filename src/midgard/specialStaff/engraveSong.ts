@@ -1,5 +1,6 @@
 /**
  * Engrave midGard Special Staff measures for the first Song.header.measureRows row.
+ * Always prepares both full and minimized staff layouts in memory (instant switch).
  */
 
 import type { MeasureHost } from '../engine';
@@ -18,7 +19,11 @@ import {
   type TextPlacementResult,
 } from './textPlacement';
 import { measureContentVerticalOverflow } from './staffChrome';
-import { MIDGARD_STAFF_HEIGHT } from './geometry';
+import {
+  FULL_STAFF_LAYOUT,
+  minimizeStaffLayoutForRow,
+  type StaffLayout,
+} from './staffLayout';
 
 export interface MidgardEngraveResult {
   song: Song;
@@ -30,6 +35,16 @@ export interface MidgardEngraveResult {
   textConflicts: TextPlacementConflict[];
   topPad: number;
   bottomPad: number;
+  layout: StaffLayout;
+}
+
+export interface DualMidgardEngraveResult {
+  song: Song;
+  measureNumbers: number[];
+  full: MidgardEngraveResult;
+  minimized: MidgardEngraveResult;
+  /** Groups dropped relative to the full staff (outer red only). */
+  removedGroups: number[];
 }
 
 /**
@@ -43,12 +58,11 @@ export function specialStaffRowMeasures(song: Song): number[] {
   return [0, 1];
 }
 
-/**
- * Render the Special Staff first musical row from the same Song used by traditional engraving.
- */
-export function engraveMidgardSpecialStaff(
+function engraveRowWithLayout(
   song: Song,
-  parent: HTMLElement
+  parent: HTMLElement,
+  layout: StaffLayout,
+  forcedWidths?: number[]
 ): MidgardEngraveResult {
   const context = openingContextFromSong(song);
   const composition = song.music.composition;
@@ -60,16 +74,19 @@ export function engraveMidgardSpecialStaff(
   document.body.appendChild(staging);
 
   const hosts: MeasureHost[] = [];
-  const widths: number[] = [];
   const textPlacement: TextPlacementResult[] = [];
   const textConflicts: TextPlacementConflict[] = [];
 
   try {
-    for (const n of measureNumbers) {
+    for (let i = 0; i < measureNumbers.length; i++) {
+      const n = measureNumbers[i]!;
+      // M0 is signatures-only — width comes from intro ink (nearly identical across layouts).
+      // Ordinary measures accept forcedWidth so minimized matches full horizontal geometry.
+      const forcedWidth = n === 0 ? undefined : forcedWidths?.[i];
+
       if (n === 0) {
-        const m0 = engraveMidgardMeasure0({ parent: staging, context });
+        const m0 = engraveMidgardMeasure0({ parent: staging, context, layout });
         hosts.push(m0.host);
-        widths.push(m0.width);
         continue;
       }
 
@@ -83,40 +100,44 @@ export function engraveMidgardSpecialStaff(
         bassMeasure: pair.bass,
         composition,
         placeText: false,
+        layout,
+        forcedWidth,
       });
       hosts.push(engraved.host);
-      widths.push(engraved.width);
     }
 
-    // Place text after all measures exist so we can unify external pads.
-    for (const host of hosts) {
-      const n = Number(host.element.dataset.specialMeasure);
-      if (!Number.isFinite(n) || n === 0) continue; // M0: signatures stay; no ordinary text
-      const svg = host.getSvg();
-      const result = placeSpecialStaffText(svg, { measureNumber: n });
-      textPlacement.push(result);
-      textConflicts.push(...result.conflicts);
-    }
-
-    // Final row height from actual ink (notes, ledgers, stems, ossia, placed text).
-    // Do not trust inflated SMuFL font boxes — measureContentVerticalOverflow uses
-    // tight glyph spans so external white space stays minimal.
     let topPad = 0;
     let bottomPad = 0;
+
     for (const host of hosts) {
-      const overflow = measureContentVerticalOverflow(host.getSvg(), MIDGARD_STAFF_HEIGHT, 4);
+      const n = Number(host.element.dataset.specialMeasure);
+      if (!Number.isFinite(n) || n === 0) continue;
+      // Annotation placement uses this layout's white zones only — never the full six-group map.
+      const result = placeSpecialStaffText(host.getSvg(), { measureNumber: n, layout });
+      textPlacement.push(result);
+      textConflicts.push(...result.conflicts);
+      topPad = Math.max(topPad, result.topPad);
+      bottomPad = Math.max(bottomPad, result.bottomPad);
+    }
+
+    // Final pads from actual ink bounds (notes, stems, ledgers, ossia, placed text).
+    for (const host of hosts) {
+      const overflow = measureContentVerticalOverflow(
+        host.getSvg(),
+        layout.staffHeight,
+        4
+      );
       topPad = Math.max(topPad, overflow.topPad);
       bottomPad = Math.max(bottomPad, overflow.bottomPad);
     }
 
     const svgs = hosts.map((h) => h.getSvg());
-    applySpecialStaffRowPads(svgs, topPad, bottomPad, MIDGARD_STAFF_HEIGHT);
+    applySpecialStaffRowPads(svgs, topPad, bottomPad, layout.staffHeight);
 
-    // Sync MeasureHost pixel bookkeeping with padded SVG size.
     for (const host of hosts) {
       const svg = host.getSvg();
       const w = Number(svg.getAttribute('width')) || host.getWidth();
-      const h = Number(svg.getAttribute('height')) || MIDGARD_STAFF_HEIGHT;
+      const h = Number(svg.getAttribute('height')) || layout.staffHeight;
       host.setContentViewBox(0, 0, w, h);
     }
 
@@ -130,8 +151,6 @@ export function engraveMidgardSpecialStaff(
         textConflicts.map((c) => `M${c.measureNumber} “${c.text}”: ${c.reason}`)
       );
     }
-    (window as unknown as { __midgardSpecialTextConflicts?: TextPlacementConflict[] }).__midgardSpecialTextConflicts =
-      textConflicts;
 
     return {
       song,
@@ -142,8 +161,65 @@ export function engraveMidgardSpecialStaff(
       textConflicts,
       topPad,
       bottomPad,
+      layout,
     };
   } finally {
     staging.remove();
   }
+}
+
+/**
+ * Render one Special Staff row with a specific layout into `parent`.
+ * Prefer {@link engraveMidgardSpecialStaffDual} for the live UI.
+ */
+export function engraveMidgardSpecialStaff(
+  song: Song,
+  parent: HTMLElement,
+  layout: StaffLayout = FULL_STAFF_LAYOUT,
+  forcedWidths?: number[]
+): MidgardEngraveResult {
+  return engraveRowWithLayout(song, parent, layout, forcedWidths);
+}
+
+/**
+ * Engrave both full and minimized versions up front into two version hosts.
+ * Switching Minimize staff only toggles CSS visibility — no re-engrave.
+ */
+export function engraveMidgardSpecialStaffDual(
+  song: Song,
+  fullParent: HTMLElement,
+  minimizedParent: HTMLElement
+): DualMidgardEngraveResult {
+  const measureNumbers = specialStaffRowMeasures(song);
+  const minimizedLayout = minimizeStaffLayoutForRow(song, measureNumbers);
+
+  const full = engraveRowWithLayout(song, fullParent, FULL_STAFF_LAYOUT);
+  const minimized = engraveRowWithLayout(
+    song,
+    minimizedParent,
+    minimizedLayout,
+    full.widths
+  );
+
+  const removedGroups: number[] = [];
+  for (let g = 0; g < 6; g++) {
+    if (!minimizedLayout.groups.includes(g as 0 | 1 | 2 | 3 | 4 | 5)) {
+      removedGroups.push(g);
+    }
+  }
+
+  (window as unknown as { __midgardSpecialTextConflicts?: TextPlacementConflict[] }).__midgardSpecialTextConflicts =
+    [...full.textConflicts, ...minimized.textConflicts];
+
+  const dual: DualMidgardEngraveResult = {
+    song,
+    measureNumbers,
+    full,
+    minimized,
+    removedGroups,
+  };
+  (window as unknown as { __midgardStaffLayouts?: DualMidgardEngraveResult }).__midgardStaffLayouts =
+    dual;
+
+  return dual;
 }

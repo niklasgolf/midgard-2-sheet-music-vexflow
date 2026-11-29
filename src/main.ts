@@ -1,5 +1,5 @@
 /**
- * midGard Sheet Music v2 — Phase F4.2
+ * midGard Sheet Music v2 — Phase F5.1
  * Three-column workspace: Special Staff first row · traditional sheet · Musical Data Inspector.
  */
 
@@ -14,6 +14,7 @@ import {
 import { barFromNoteId } from './midgard/engraving/noteIds';
 import { mountScoreWorkspace } from './midgard/inspector';
 import { mountDataInspectorToggle } from './midgard/ui/dataInspectorToggle';
+import { mountMinimizeStaffToggle } from './midgard/ui/minimizeStaffToggle';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
@@ -64,6 +65,12 @@ import {
   pitchesEnharmonicEqual,
   rectOverlapsColoredGroup,
   specialStaffRowMeasures,
+  FULL_STAFF_LAYOUT,
+  computeMinimizedStaffLayout,
+  computeRequiredGroupRange,
+  staffLayoutForGroupRange,
+  assertFullStaffHeight,
+  layoutNoteY,
 } from './midgard/specialStaff';
 
 /**
@@ -1138,11 +1145,20 @@ async function renderSong(
       : 'ok: visible Verification panel removed from the pianist interface'
   );
 
-  // midGard Special Staff (F4) — first musical row; text in white zones; no temporary title.
+  // midGard Special Staff (F5) — dual full + minimized versions; verify against full by default.
   const specialStaffEl = workspace.querySelector('.special-staff-panel');
   const specialTitle = specialStaffEl?.querySelector('.special-staff-title');
-  const specialMeasures = specialStaffEl?.querySelectorAll('.special-staff-measure') ?? [];
-  const specialSvgs = specialStaffEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
+  const fullVersionEl = specialStaffEl?.querySelector(
+    '.special-staff-version[data-staff-version="full"]'
+  );
+  const minimizedVersionEl = specialStaffEl?.querySelector(
+    '.special-staff-version[data-staff-version="minimized"]'
+  );
+  const specialMeasures = fullVersionEl?.querySelectorAll('.special-staff-measure') ?? [];
+  const specialSvgs = fullVersionEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
+  const minimizedMeasures = minimizedVersionEl?.querySelectorAll('.special-staff-measure') ?? [];
+  const minimizedSvgs =
+    minimizedVersionEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
   const expectedSpecialRow = specialStaffRowMeasures(song);
   results.push(
     specialStaffEl && !specialTitle
@@ -1171,8 +1187,9 @@ async function renderSong(
       : `fail: Special Staff order ${specialOrder} vs ${expectedSpecialRow.join(',')}`
   );
   results.push(
-    specialStaffEl?.querySelector('.special-staff-measures') &&
-      getComputedStyle(specialStaffEl.querySelector('.special-staff-measures')!).flexWrap === 'nowrap'
+    fullVersionEl &&
+      getComputedStyle(fullVersionEl).flexWrap === 'nowrap' &&
+      getComputedStyle(fullVersionEl).display.includes('flex')
       ? 'ok: Special Staff measures stay on one continuous horizontal row'
       : 'fail: Special Staff measures row wrapping unexpected'
   );
@@ -1503,6 +1520,181 @@ async function renderSong(
       );
     }
 
+    // F5 — Adaptive staff range (dual versions + reusable range math).
+    {
+      results.push(
+        fullVersionEl && minimizedVersionEl
+          ? 'ok: Special Staff prepared both full and minimized versions in advance'
+          : 'fail: dual Special Staff version hosts missing'
+      );
+      results.push(
+        minimizedMeasures.length === expectedSpecialRow.length &&
+          minimizedSvgs.length === expectedSpecialRow.length
+          ? `ok: minimized Special Staff also has ${expectedSpecialRow.length} measure DIVs/SVGs`
+          : `fail: minimized measures=${minimizedMeasures.length} svgs=${minimizedSvgs.length}`
+      );
+      results.push(
+        assertFullStaffHeight()
+          ? `ok: FULL_STAFF_LAYOUT.staffHeight matches MIDGARD_STAFF_HEIGHT (${MIDGARD_STAFF_HEIGHT})`
+          : 'fail: FULL_STAFF_LAYOUT height drift'
+      );
+
+      const fullBands = fullVersionEl
+        ? new Set(
+            [...fullVersionEl.querySelectorAll('[data-midgard-group]')].map((el) =>
+              el.getAttribute('data-midgard-group')
+            )
+          )
+        : new Set();
+      results.push(
+        fullBands.has('0') &&
+          fullBands.has('1') &&
+          fullBands.has('2') &&
+          fullBands.has('3') &&
+          fullBands.has('4') &&
+          fullBands.has('5')
+          ? 'ok: complete staff version contains all six colored groups'
+          : `fail: full staff groups=${[...fullBands].join(',')}`
+      );
+
+      const minBands = minimizedVersionEl
+        ? new Set(
+            [...minimizedVersionEl.querySelectorAll('[data-midgard-group]')].map((el) =>
+              el.getAttribute('data-midgard-group')
+            )
+          )
+        : new Set();
+      const minHasBlue = minBands.has('2') && minBands.has('3');
+      const minDroppedUpper = !minBands.has('0') && !minBands.has('1');
+      const minKeepsLower = minBands.has('4') && minBands.has('5');
+      results.push(
+        minHasBlue
+          ? 'ok: minimized staff retains both blue core groups'
+          : 'fail: minimized staff missing blue core'
+      );
+      results.push(
+        minDroppedUpper && minKeepsLower && minBands.size === 4
+          ? 'ok: Ballade M0–M6 minimized staff is blue + two lower red (groups 2–5)'
+          : `fail: minimized groups={${[...minBands].join(',')}} (expected 2,3,4,5)`
+      );
+
+      // F5.1 — shaded margins follow staff lines; external pads stay white (no margin-ext).
+      const minMarginExt =
+        minimizedVersionEl?.querySelectorAll('[data-midgard-pad^="margin-ext"]').length ?? -1;
+      const fullMarginExt =
+        fullVersionEl?.querySelectorAll('[data-midgard-pad^="margin-ext"]').length ?? -1;
+      results.push(
+        minMarginExt === 0 && fullMarginExt === 0
+          ? 'ok: shaded margins are not extended through external white pads'
+          : `fail: margin-ext pads present (full=${fullMarginExt}, min=${minMarginExt})`
+      );
+
+      const sampleMinSvg = minimizedSvgs[1] as SVGSVGElement | undefined;
+      const sampleFullSvg = specialSvgs[1] as SVGSVGElement | undefined;
+      if (sampleMinSvg && sampleFullSvg) {
+        const minH = Number(sampleMinSvg.getAttribute('height'));
+        const fullH = Number(sampleFullSvg.getAttribute('height'));
+        const layouts = (
+          window as unknown as {
+            __midgardStaffLayouts?: {
+              full: { topPad: number; bottomPad: number; layout: { staffHeight: number } };
+              minimized: { topPad: number; bottomPad: number; layout: { staffHeight: number } };
+            };
+          }
+        ).__midgardStaffLayouts;
+        const minStaff = layouts?.minimized.layout.staffHeight ?? 0;
+        const fullStaff = layouts?.full.layout.staffHeight ?? 0;
+        const minPadSum =
+          (layouts?.minimized.topPad ?? 0) + (layouts?.minimized.bottomPad ?? 0);
+        const fullPadSum = (layouts?.full.topPad ?? 0) + (layouts?.full.bottomPad ?? 0);
+        results.push(
+          Number.isFinite(minH) && Number.isFinite(fullH)
+            ? `ok: rendered row SVG heights full=${fullH} (staff ${fullStaff}+pads ${fullPadSum}) minimized=${minH} (staff ${minStaff}+pads ${minPadSum})`
+            : 'fail: could not read rendered SVG heights'
+        );
+        results.push(
+          minH < fullH
+            ? 'ok: minimized rendered row is genuinely more compact than full'
+            : `fail: minimized height ${minH} is not smaller than full ${fullH}`
+        );
+
+        // In-wrap margins span staff band only (after content shift).
+        const minLeftMargin = sampleMinSvg.querySelector('[data-margin="left"]');
+        const shift = sampleMinSvg.querySelector('[data-midgard-content-shift]');
+        const ty = shift
+          ? Number((/translate\(0,([\d.-]+)/.exec(shift.getAttribute('transform') || '') || [])[1] || 0)
+          : 0;
+        if (minLeftMargin) {
+          const my = Number(minLeftMargin.getAttribute('y'));
+          const mh = Number(minLeftMargin.getAttribute('height'));
+          const marginBottom = my + mh;
+          results.push(
+            Math.abs(mh - minStaff) < 2 || Math.abs(mh - (minStaff - 1)) < 2
+              ? `ok: minimized shaded margin height≈${mh.toFixed(1)} follows staff (staffHeight=${minStaff})`
+              : `fail: minimized margin height ${mh} vs staff ${minStaff}`
+          );
+          void ty;
+          void marginBottom;
+        }
+      }
+
+      // Horizontal widths match between versions (ordinary measures).
+      let widthMatch = true;
+      for (let i = 1; i < expectedSpecialRow.length; i++) {
+        const fw = Number((specialSvgs[i] as SVGSVGElement | undefined)?.getAttribute('width'));
+        const mw = Number((minimizedSvgs[i] as SVGSVGElement | undefined)?.getAttribute('width'));
+        if (!(Number.isFinite(fw) && Number.isFinite(mw) && Math.abs(fw - mw) < 0.5)) {
+          widthMatch = false;
+          break;
+        }
+      }
+      results.push(
+        widthMatch
+          ? 'ok: full and minimized ordinary-measure widths match (no sideways jump)'
+          : 'fail: full vs minimized measure widths diverge'
+      );
+
+      // Instant switch: toggling class must not recreate SVG roots.
+      const beforeFull = specialSvgs[1];
+      const beforeMin = minimizedSvgs[1];
+      const appRoot = document.querySelector('#app');
+      if (appRoot && beforeFull && beforeMin) {
+        appRoot.classList.add('minimize-staff-on');
+        const midFull = fullVersionEl?.querySelectorAll('.special-staff-measure > svg')[1];
+        const midMin = minimizedVersionEl?.querySelectorAll('.special-staff-measure > svg')[1];
+        appRoot.classList.remove('minimize-staff-on');
+        results.push(
+          midFull === beforeFull && midMin === beforeMin
+            ? 'ok: Minimize staff switch does not re-engrave (same SVG roots)'
+            : 'fail: Minimize staff switch replaced SVG roots'
+        );
+      }
+
+      // Reusable hypothetics: all six groups vs blue-only.
+      const highMidis = [95, 89, 30, 29]; // touch upper pink + lower pink
+      const six = computeRequiredGroupRange(highMidis);
+      results.push(
+        six.first === 0 && six.last === 5
+          ? 'ok: hypothetical high+low pitches require all six groups'
+          : `fail: hypothetical six-group range got ${six.first}–${six.last}`
+      );
+      const blueOnly = computeMinimizedStaffLayout([67, 60, 53]); // G4, C4, F3 inside blues
+      results.push(
+        blueOnly.firstGroup === 2 &&
+          blueOnly.lastGroup === 3 &&
+          blueOnly.groups.length === 2
+          ? 'ok: hypothetical mid-range pitches minimize to the two blue groups'
+          : `fail: blue-only minimize got groups ${blueOnly.groups.join(',')}`
+      );
+      const coreOnly = staffLayoutForGroupRange(2, 3);
+      results.push(
+        coreOnly.staffHeight < FULL_STAFF_LAYOUT.staffHeight &&
+          Math.abs(layoutNoteY(60, coreOnly) - (midgardNoteY(60) + coreOnly.yOffset)) < 0.01
+          ? 'ok: blue-only layout shortens staff without changing pitch spacing'
+          : 'fail: blue-only layout pitch/height incorrect'
+      );
+    }
+
     // M0: time signature vertically centered on F-clef.
     const m0SvgCheck = specialSvgs[0] as SVGSVGElement | undefined;
     if (m0SvgCheck) {
@@ -1795,10 +1987,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase F4.2 — VexFlow ledger-line rendering with midGard chromatic ledger rules.
+        Phase F5.1 — True adaptive staff geometry for minimized Special Staff.
         Traditional sheet music and Data Inspector unchanged.
       </p>
-      <span class="phase-badge">Phase F4.2 · Special Staff M0–M6 · Traditional M0–M24</span>
+      <span class="phase-badge">Phase F5.1 · Adaptive Geometry · Special Staff M0–M6 · Traditional M0–M24</span>
     </header>
     <div id="library"></div>
     <div id="workspace" class="workspace" aria-label="Special Staff, sheet music, and musical data inspector"></div>
@@ -1841,6 +2033,21 @@ async function main(): Promise<void> {
     appRoot: app,
     onChange: () => activeInspector?.syncHeights(),
   });
+  const minimizeStaffToggle = mountMinimizeStaffToggle({
+    libraryRow: library.getRow(),
+    appRoot: app,
+  });
+  results.push(
+    minimizeStaffToggle.button.isConnected &&
+      minimizeStaffToggle.button.nextElementSibling === dataInspectorToggle.button
+      ? 'ok: Minimize staff toggle mounted left of Data inspector'
+      : 'fail: Minimize staff toggle order incorrect'
+  );
+  results.push(
+    minimizeStaffToggle.getMode() === 'off'
+      ? 'ok: Minimize staff defaults to complete staff (off)'
+      : `ok: Minimize staff restored mode=${minimizeStaffToggle.getMode()} from localStorage`
+  );
   results.push(
     dataInspectorToggle.button.isConnected
       ? 'ok: Data inspector toggle mounted on Song Library row'

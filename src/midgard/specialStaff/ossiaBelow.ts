@@ -6,7 +6,7 @@
 import { MIDGARD_STAFF_HEIGHT, midgardStaffBottom } from './geometry';
 
 export interface RelocateOssiaResult {
-  /** Extra pixels needed below MIDGARD_STAFF_HEIGHT so the ossia is fully visible. */
+  /** Extra pixels needed below staffHeight so the ossia is fully visible. */
   bottomPad: number;
   moved: number;
 }
@@ -82,10 +82,11 @@ function localInkBox(g: SVGGraphicsElement): { y0: number; y1: number } | null {
  */
 export function relocateMidgardOssiasBelow(
   svg: SVGSVGElement,
-  options?: { gap?: number; staffBottom?: number }
+  options?: { gap?: number; staffBottom?: number; staffHeight?: number }
 ): RelocateOssiaResult {
   const gap = options?.gap ?? 10;
   const staffBottom = options?.staffBottom ?? midgardStaffBottom();
+  const staffHeight = options?.staffHeight ?? MIDGARD_STAFF_HEIGHT;
   const targetTop = staffBottom + gap;
 
   let bottomPad = 0;
@@ -113,7 +114,7 @@ export function relocateMidgardOssiasBelow(
     moved++;
 
     const visualBottom = ink.y1 * scale + nextTy;
-    bottomPad = Math.max(bottomPad, Math.max(0, visualBottom - MIDGARD_STAFF_HEIGHT + 6));
+    bottomPad = Math.max(bottomPad, Math.max(0, visualBottom - staffHeight + 6));
   }
 
   return { bottomPad, moved };

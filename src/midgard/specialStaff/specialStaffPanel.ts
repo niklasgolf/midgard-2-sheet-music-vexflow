@@ -1,20 +1,27 @@
 /**
  * midGard Special Staff — independent left-column UI.
- * Phase F4: first musical row (header.measureRows[0]) without temporary title.
+ * Phase F5: dual full + minimized staff versions; CSS toggle switches instantly.
  */
 
 import type { Song } from '../song/types';
-import { engraveMidgardSpecialStaff, type MidgardEngraveResult } from './engraveSong';
+import {
+  engraveMidgardSpecialStaffDual,
+  type DualMidgardEngraveResult,
+  type MidgardEngraveResult,
+} from './engraveSong';
 
 export interface SpecialStaffPanel {
   el: HTMLElement;
   measuresEl: HTMLElement;
+  fullVersionEl: HTMLElement;
+  minimizedVersionEl: HTMLElement;
   engraved: MidgardEngraveResult | null;
+  dual: DualMidgardEngraveResult | null;
   dispose(): void;
 }
 
 /**
- * Mount the Special Staff panel with the first Song measure row engraved.
+ * Mount the Special Staff panel with both staff-range versions pre-engraved.
  */
 export function createSpecialStaffPanel(song: Song): SpecialStaffPanel {
   const el = document.createElement('aside');
@@ -29,14 +36,29 @@ export function createSpecialStaffPanel(song: Song): SpecialStaffPanel {
     'aria-label',
     `midGard Special Staff measures ${row.join(', ')}`
   );
+
+  const fullVersionEl = document.createElement('div');
+  fullVersionEl.className = 'special-staff-version';
+  fullVersionEl.dataset.staffVersion = 'full';
+  fullVersionEl.setAttribute('aria-label', 'Complete midGard staff');
+
+  const minimizedVersionEl = document.createElement('div');
+  minimizedVersionEl.className = 'special-staff-version';
+  minimizedVersionEl.dataset.staffVersion = 'minimized';
+  minimizedVersionEl.setAttribute('aria-label', 'Minimized midGard staff');
+
+  measuresEl.append(fullVersionEl, minimizedVersionEl);
   el.appendChild(measuresEl);
 
-  const engraved = engraveMidgardSpecialStaff(song, measuresEl);
+  const dual = engraveMidgardSpecialStaffDual(song, fullVersionEl, minimizedVersionEl);
 
   return {
     el,
     measuresEl,
-    engraved,
+    fullVersionEl,
+    minimizedVersionEl,
+    engraved: dual.full,
+    dual,
     dispose() {
       el.remove();
     },

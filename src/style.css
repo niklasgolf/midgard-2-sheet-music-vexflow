@@ -126,13 +126,10 @@ header p {
   border-radius: 10px;
 }
 
-/* ONE MEASURE = ONE DIV = ONE SVG — natural size, staff lines abut. */
+/* ONE MEASURE = ONE DIV = ONE SVG — natural size, staff lines abut.
+ * Dual versions stack here; only one is visible (Minimize staff CSS). */
 .special-staff-measures {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 0;
+  display: block;
   width: max-content;
   line-height: 0;
 }
@@ -323,6 +320,7 @@ header p {
   font: inherit;
 }
 
+.minimize-staff-toggle,
 .data-inspector-toggle,
 .measure-frames-toggle {
   flex: 0 0 auto;
@@ -337,21 +335,25 @@ header p {
   cursor: pointer;
 }
 
-.data-inspector-toggle {
+.minimize-staff-toggle {
   margin-left: auto;
 }
 
+.minimize-staff-toggle:hover,
 .data-inspector-toggle:hover,
 .measure-frames-toggle:hover {
   border-color: var(--muted);
 }
 
+.minimize-staff-toggle:focus-visible,
 .data-inspector-toggle:focus-visible,
 .measure-frames-toggle:focus-visible {
   outline: 2px solid #80B5E8;
   outline-offset: 2px;
 }
 
+.minimize-staff-toggle.is-pressed,
+.minimize-staff-toggle[aria-pressed='true'],
 .data-inspector-toggle.is-pressed,
 .data-inspector-toggle[aria-pressed='true'],
 .measure-frames-toggle.is-pressed,
@@ -359,6 +361,21 @@ header p {
   background: #2c4a3e;
   border-color: #2c4a3e;
   color: #f4f1ea;
+}
+
+/* Dual Special Staff versions — both engraved; CSS switches visibility only. */
+.special-staff-version {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: flex-start;
+}
+
+#app.minimize-staff-on .special-staff-version[data-staff-version='full'] {
+  display: none;
+}
+
+#app:not(.minimize-staff-on) .special-staff-version[data-staff-version='minimized'] {
+  display: none;
 }
 
 /*

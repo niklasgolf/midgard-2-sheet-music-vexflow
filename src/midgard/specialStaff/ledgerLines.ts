@@ -70,9 +70,11 @@ function handForNote(note: StaveNote): SpecialStaffHand {
 /**
  * Build VF-compatible ledger segments for one StaveNote using midGard Y rules
  * and traditional notehead span / strokePx padding (StaveNote.getLedgerLines).
+ * `yOffset` shifts canonical midGard Y into the active StaffLayout SVG space.
  */
 export function computeMidgardLedgerSegments(
-  note: StaveNote
+  note: StaveNote,
+  yOffset = 0
 ): { x: number; y: number; width: number }[] {
   if (note.isRest()) return [];
   const strokePx = note.renderOptions.strokePx ?? 3;
@@ -85,7 +87,8 @@ export function computeMidgardLedgerSegments(
     const head = heads[i]!;
     const midi = midiForHead(note, i, hand);
     if (midi === null) continue;
-    for (const y of midgardLedgerYs(midi)) {
+    for (const absY of midgardLedgerYs(midi)) {
+      const y = absY + yOffset;
       // Quantize lightly to merge enharmonic / float noise.
       const key = Math.round(y * 1000) / 1000;
       const list = byY.get(key) ?? [];
@@ -116,9 +119,9 @@ export function computeMidgardLedgerSegments(
  * Stroke is forced to traditional black so hand-colored note styles do not
  * tint the ledgers (drawWithStyle would otherwise leave a colored stroke).
  */
-export function installMidgardLedgerDrawing(note: StemmableNote): void {
+export function installMidgardLedgerDrawing(note: StemmableNote, yOffset = 0): void {
   if (!isStaveNote(note)) return;
-  note.getLedgerLines = () => computeMidgardLedgerSegments(note);
+  note.getLedgerLines = () => computeMidgardLedgerSegments(note, yOffset);
   // Match Stave.getDefaultLedgerLineStyle fallback (#444, lineWidth 2) so
   // hand-colored note strokeStyle does not tint the ledgers.
   note.setLedgerLineStyle({

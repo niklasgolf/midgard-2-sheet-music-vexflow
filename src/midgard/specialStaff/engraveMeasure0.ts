@@ -20,8 +20,6 @@ import {
   MIDI_G4,
   MIDGARD_MARGIN_WIDTH,
   MIDGARD_PAPER,
-  MIDGARD_STAFF_HEIGHT,
-  midgardNoteY,
 } from './geometry';
 import { SPECIAL_STAFF_INTRO_COLOR } from './handColors';
 import {
@@ -31,10 +29,13 @@ import {
   stripUnwantedVerticalLines,
   widthFromInk,
 } from './staffChrome';
+import { FULL_STAFF_LAYOUT, layoutNoteY, type StaffLayout } from './staffLayout';
 
 export interface EngraveMidgardMeasure0Options {
   parent: HTMLElement;
   context: MeasureContext;
+  /** Staff group range / Y offset for this engraving pass. */
+  layout?: StaffLayout;
 }
 
 export interface EngraveMidgardMeasure0Result {
@@ -53,13 +54,13 @@ const INTRO_GAP_AFTER_CLEF = 8;
 const INTRO_GAP_AFTER_FLAT = 4;
 const INTRO_INNER_PAD = 4;
 
-function drawFlat(ctx: SVGContext, x: number, midi: number): number {
+function drawFlat(ctx: SVGContext, x: number, midi: number, layout: StaffLayout): number {
   const flat = new Element();
   flat.setFont(Metrics.get('fontFamily'), Metrics.get('Accidental.fontSize') || 20);
   flat.setText(Glyphs.accidentalFlat);
   flat.setStyle({ fillStyle: SPECIAL_STAFF_INTRO_COLOR, strokeStyle: SPECIAL_STAFF_INTRO_COLOR });
   flat.setX(x);
-  flat.setY(midgardNoteY(midi));
+  flat.setY(layoutNoteY(midi, layout));
   flat.setContext(ctx);
   flat.renderText(ctx, 0, 0);
   return flat.getWidth();
@@ -105,18 +106,19 @@ function drawAnchoredClef(
 function drawIntroSymbols(
   ctx: SVGContext,
   timeSignature: string,
-  contentLeft: number
+  contentLeft: number,
+  layout: StaffLayout
 ): { gClef: Clef; fClef: Clef; contentRight: number } {
   const clefX = contentLeft;
-  const gClef = drawAnchoredClef(ctx, 'treble', clefX, midgardNoteY(MIDI_G4));
-  const fClef = drawAnchoredClef(ctx, 'bass', clefX, midgardNoteY(MIDI_F3));
+  const gClef = drawAnchoredClef(ctx, 'treble', clefX, layoutNoteY(MIDI_G4, layout));
+  const fClef = drawAnchoredClef(ctx, 'bass', clefX, layoutNoteY(MIDI_F3, layout));
   const afterClefX =
     clefX + Math.max(gClef.getWidth(), fClef.getWidth()) + INTRO_GAP_AFTER_CLEF;
 
   // Key signature beside the G-clef (unchanged pitch positions).
   let keyX = afterClefX;
   for (const midi of MIDGARD_AB_FLAT_MIDIS) {
-    const w = drawFlat(ctx, keyX, midi);
+    const w = drawFlat(ctx, keyX, midi, layout);
     keyX += w + INTRO_GAP_AFTER_FLAT;
   }
   const keyRight = keyX - INTRO_GAP_AFTER_FLAT;
@@ -125,7 +127,7 @@ function drawIntroSymbols(
   // TimeSignature maps numerator/denominator via stave lines; line 2 is the
   // visual middle of a 5-line stack → place that line on the F-clef anchor.
   const timeX = afterClefX;
-  const fAnchorY = midgardNoteY(MIDI_F3);
+  const fAnchorY = layoutNoteY(MIDI_F3, layout);
   const timeGeom = new Stave(timeX, 0, 80, {
     leftBar: false,
     rightBar: false,
@@ -163,30 +165,34 @@ function drawIntroSymbols(
 export function engraveMidgardMeasure0(
   options: EngraveMidgardMeasure0Options
 ): EngraveMidgardMeasure0Result {
+  const layout = options.layout ?? FULL_STAFF_LAYOUT;
+  const staffHeight = layout.staffHeight;
   const host = new MeasureHost({
     parent: options.parent,
     measureNumber: 0,
     width: 320,
-    height: MIDGARD_STAFF_HEIGHT,
+    height: staffHeight,
     className: 'special-staff-measure',
     background: MIDGARD_PAPER,
   });
   host.element.dataset.specialMeasure = '0';
+  host.element.dataset.staffKind = layout.kind;
   host.element.setAttribute('aria-label', 'midGard Special Staff measure 0');
 
   const ctx = host.getContext() as SVGContext;
   const svg = host.getSvg();
   svg.classList.add('special-staff-svg');
   svg.setAttribute('data-notation', 'midgard');
+  svg.setAttribute('data-staff-kind', layout.kind);
   svg.style.stroke = 'none';
   svg.style.overflow = 'visible';
   svg.setAttribute('overflow', 'visible');
 
   // Pass 1 — draw intro on a temporary wide canvas to measure ink.
   ctx.clear();
-  paintMidgardStaffChrome(svg, 320);
+  paintMidgardStaffChrome(svg, 320, layout);
   const contentLeft = MIDGARD_MARGIN_WIDTH + INTRO_INNER_PAD;
-  drawIntroSymbols(ctx, options.context.timeSignature, contentLeft);
+  drawIntroSymbols(ctx, options.context.timeSignature, contentLeft, layout);
   stripUnwantedVerticalLines(svg);
 
   const ink = measureMusicalInk(svg);
@@ -197,10 +203,10 @@ export function engraveMidgardMeasure0(
   }
 
   // Pass 2 — rebuild at compact width.
-  host.resize(finalWidth, MIDGARD_STAFF_HEIGHT);
+  host.resize(finalWidth, staffHeight);
   ctx.clear();
-  paintMidgardStaffChrome(svg, finalWidth);
-  drawIntroSymbols(ctx, options.context.timeSignature, contentLeft);
+  paintMidgardStaffChrome(svg, finalWidth, layout);
+  drawIntroSymbols(ctx, options.context.timeSignature, contentLeft, layout);
   stripUnwantedVerticalLines(svg);
 
   const ink2 = measureMusicalInk(svg);
@@ -211,13 +217,13 @@ export function engraveMidgardMeasure0(
     if (overflowLeft > 0 || overflowRight > 0) {
       const nextLeft = contentLeft + Math.ceil(overflowLeft);
       finalWidth = Math.ceil(finalWidth + overflowLeft + overflowRight);
-      host.resize(finalWidth, MIDGARD_STAFF_HEIGHT);
+      host.resize(finalWidth, staffHeight);
       ctx.clear();
-      paintMidgardStaffChrome(svg, finalWidth);
-      drawIntroSymbols(ctx, options.context.timeSignature, nextLeft);
+      paintMidgardStaffChrome(svg, finalWidth, layout);
+      drawIntroSymbols(ctx, options.context.timeSignature, nextLeft, layout);
       stripUnwantedVerticalLines(svg);
     }
   }
 
-  return { host, width: host.getWidth(), height: MIDGARD_STAFF_HEIGHT };
+  return { host, width: host.getWidth(), height: staffHeight };
 }

@@ -33,9 +33,7 @@ import {
   MIDGARD_MARGIN_WIDTH,
   MIDGARD_PAPER,
   MIDGARD_SEMITONE,
-  MIDGARD_STAFF_HEIGHT,
   midgardStaveLine,
-  midgardStaveOriginY,
 } from './geometry';
 import { specialStaffHandColor, type SpecialStaffHand } from './handColors';
 import { installMidgardLedgerDrawing, tagSpecialStaffHand } from './ledgerLines';
@@ -48,6 +46,12 @@ import {
   widthFromInk,
 } from './staffChrome';
 import { relocateMidgardOssiasBelow } from './ossiaBelow';
+import {
+  FULL_STAFF_LAYOUT,
+  layoutStaffBottom,
+  layoutStaveOriginY,
+  type StaffLayout,
+} from './staffLayout';
 import {
   placeSpecialStaffText,
   type TextPlacementConflict,
@@ -63,6 +67,13 @@ export interface EngraveMidgardOrdinaryOptions {
   composition?: SerializableCompositionSpec;
   /** When false, skip text placement (row orchestrator may run it later). Default true. */
   placeText?: boolean;
+  /** Staff group range / Y offset for this engraving pass. */
+  layout?: StaffLayout;
+  /**
+   * When set, force the finished measure width (and stave width) so a minimized
+   * pass matches the full-staff horizontal geometry exactly.
+   */
+  forcedWidth?: number;
 }
 
 export interface EngraveMidgardOrdinaryResult {
@@ -89,7 +100,11 @@ function stripAccidentals(note: StemmableNote): void {
   }
 }
 
-function remapToMidgardLines(note: StemmableNote, hand: SpecialStaffHand): void {
+function remapToMidgardLines(
+  note: StemmableNote,
+  hand: SpecialStaffHand,
+  layout: StaffLayout
+): void {
   if (note instanceof GhostNote) return;
   if (!isStaveNote(note)) return;
 
@@ -113,7 +128,7 @@ function remapToMidgardLines(note: StemmableNote, hand: SpecialStaffHand): void 
   stripAccidentals(note);
   tagSpecialStaffHand(note, hand);
   // midGard Y rules + original VF StaveNote.drawLedgerLines stroke/width/order.
-  installMidgardLedgerDrawing(note);
+  installMidgardLedgerDrawing(note, layout.yOffset);
 }
 
 function colorHandNotes(notes: StemmableNote[], hand: SpecialStaffHand): void {
@@ -142,36 +157,41 @@ export function engraveMidgardOrdinaryMeasure(
   options: EngraveMidgardOrdinaryOptions
 ): EngraveMidgardOrdinaryResult {
   const ordinaryMeasure = options.ordinaryMeasure;
+  const layout = options.layout ?? FULL_STAFF_LAYOUT;
+  const staffHeight = layout.staffHeight;
   const host = new MeasureHost({
     parent: options.parent,
     measureNumber: ordinaryMeasure,
     width: 520,
-    height: MIDGARD_STAFF_HEIGHT,
+    height: staffHeight,
     className: 'special-staff-measure',
     background: MIDGARD_PAPER,
   });
   host.element.dataset.specialMeasure = String(ordinaryMeasure);
+  host.element.dataset.staffKind = layout.kind;
   host.element.setAttribute('aria-label', `midGard Special Staff measure ${ordinaryMeasure}`);
 
   const ctx = host.getContext() as SVGContext;
   const svg = host.getSvg();
   svg.classList.add('special-staff-svg');
   svg.setAttribute('data-notation', 'midgard');
+  svg.setAttribute('data-staff-kind', layout.kind);
   svg.style.stroke = 'none';
   svg.style.overflow = 'visible';
   svg.setAttribute('overflow', 'visible');
 
   const factory = new Factory({
-    renderer: { elementId: null, width: 520, height: MIDGARD_STAFF_HEIGHT },
+    renderer: { elementId: null, width: 520, height: staffHeight },
   });
   factory.setContext(ctx);
 
   const score = factory.EasyScore({ throwOnError: true });
   score.set({ time: options.context.timeSignature });
 
+  const originY = layoutStaveOriginY(layout);
   const system = factory.System({
     x: MIDGARD_MARGIN_WIDTH,
-    y: midgardStaveOriginY(),
+    y: originY,
     spaceBetweenStaves: 0,
     noPadding: true,
     autoWidth: true,
@@ -185,11 +205,11 @@ export function engraveMidgardOrdinaryMeasure(
   );
 
   for (const b of rhBuilt) {
-    for (const n of b.notes) remapToMidgardLines(n, 'right');
+    for (const n of b.notes) remapToMidgardLines(n, 'right', layout);
     colorHandNotes(b.notes, 'right');
   }
   for (const b of lhBuilt) {
-    for (const n of b.notes) remapToMidgardLines(n, 'left');
+    for (const n of b.notes) remapToMidgardLines(n, 'left', layout);
     colorHandNotes(b.notes, 'left');
   }
 
@@ -213,8 +233,8 @@ export function engraveMidgardOrdinaryMeasure(
     stave.setRendered();
   };
 
-  const originY = midgardStaveOriginY();
   const noteById = collectNoteById(allNotes);
+  const staffBottom = layoutStaffBottom(layout);
 
   const decorationCtx: MeasureDecorationContext | undefined = options.composition
     ? {
@@ -244,69 +264,76 @@ export function engraveMidgardOrdinaryMeasure(
     placePedalBaselines(spanResult.pedals, { bass: stave });
   }
 
-  let finalWidth = Math.ceil(MIDGARD_MARGIN_WIDTH + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4);
-  host.resize(finalWidth, MIDGARD_STAFF_HEIGHT);
+  let finalWidth =
+    options.forcedWidth ??
+    Math.ceil(MIDGARD_MARGIN_WIDTH + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4);
+  host.resize(finalWidth, staffHeight);
   ctx.clear();
-  paintMidgardStaffChrome(svg, finalWidth);
+  paintMidgardStaffChrome(svg, finalWidth, layout);
   stave.setWidth(finalWidth - MIDGARD_MARGIN_WIDTH);
   stave.setY(originY);
 
   factory.draw({ retain: true });
   if (decorationCtx) {
     drawMeasureOssias(decorationCtx, ctx);
-    relocateMidgardOssiasBelow(svg);
+    relocateMidgardOssiasBelow(svg, { staffBottom, staffHeight });
   }
   for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
   for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
   stripUnwantedVerticalLines(svg);
 
-  const ink = measureMusicalInk(svg);
-  if (ink) {
-    const needed = widthFromInk(ink, 4);
-    const leftPad = Math.max(0, MIDGARD_MARGIN_WIDTH - ink.x);
-    if (leftPad > 0.5 || needed > finalWidth + 0.5 || !inkRespectsMargins(ink, finalWidth)) {
-      if (leftPad > 0.5) {
-        system.setX(MIDGARD_MARGIN_WIDTH + Math.ceil(leftPad));
-        system.format();
-        stave.setY(originY);
-        for (const voice of allVoices) {
-          for (const tickable of voice.getTickables()) tickable.setStave(stave);
+  if (options.forcedWidth == null) {
+    const ink = measureMusicalInk(svg);
+    if (ink) {
+      const needed = widthFromInk(ink, 4);
+      const leftPad = Math.max(0, MIDGARD_MARGIN_WIDTH - ink.x);
+      if (leftPad > 0.5 || needed > finalWidth + 0.5 || !inkRespectsMargins(ink, finalWidth)) {
+        if (leftPad > 0.5) {
+          system.setX(MIDGARD_MARGIN_WIDTH + Math.ceil(leftPad));
+          system.format();
+          stave.setY(originY);
+          for (const voice of allVoices) {
+            for (const tickable of voice.getTickables()) tickable.setStave(stave);
+          }
         }
+        finalWidth = Math.max(
+          needed,
+          Math.ceil(system.getX() + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4)
+        );
+        host.resize(finalWidth, staffHeight);
+        ctx.clear();
+        paintMidgardStaffChrome(svg, finalWidth, layout);
+        stave.setWidth(Math.max(40, finalWidth - system.getX()));
+        for (const voice of allVoices) {
+          for (const tickable of voice.getTickables()) tickable.setRendered(false);
+        }
+        for (const b of [...rhBuilt, ...lhBuilt]) {
+          for (const n of b.notes) n.getBeam()?.setRendered(false);
+        }
+        factory.draw({ retain: true });
+        if (decorationCtx) {
+          drawMeasureOssias(decorationCtx, ctx);
+          relocateMidgardOssiasBelow(svg, { staffBottom, staffHeight });
+        }
+        for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
+        for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
+        stripUnwantedVerticalLines(svg);
       }
-      finalWidth = Math.max(
-        needed,
-        Math.ceil(system.getX() + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4)
-      );
-      host.resize(finalWidth, MIDGARD_STAFF_HEIGHT);
-      ctx.clear();
-      paintMidgardStaffChrome(svg, finalWidth);
-      stave.setWidth(Math.max(40, finalWidth - system.getX()));
-      for (const voice of allVoices) {
-        for (const tickable of voice.getTickables()) tickable.setRendered(false);
-      }
-      for (const b of [...rhBuilt, ...lhBuilt]) {
-        for (const n of b.notes) n.getBeam()?.setRendered(false);
-      }
-      factory.draw({ retain: true });
-      if (decorationCtx) {
-        drawMeasureOssias(decorationCtx, ctx);
-        relocateMidgardOssiasBelow(svg);
-      }
-      for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
-      for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
-      stripUnwantedVerticalLines(svg);
     }
   }
 
   let textPlacement: TextPlacementResult | null = null;
   if (options.placeText !== false) {
-    textPlacement = placeSpecialStaffText(svg, { measureNumber: ordinaryMeasure });
+    textPlacement = placeSpecialStaffText(svg, {
+      measureNumber: ordinaryMeasure,
+      layout,
+    });
   }
 
   return {
     host,
     width: host.getWidth(),
-    height: MIDGARD_STAFF_HEIGHT,
+    height: staffHeight,
     voices: allVoices,
     noteById,
     textPlacement,

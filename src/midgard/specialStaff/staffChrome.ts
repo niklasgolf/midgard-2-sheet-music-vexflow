@@ -6,17 +6,20 @@
 
 import {
   MIDGARD_GROUP_COLORS,
-  MIDGARD_GROUP_COUNT,
   MIDGARD_LINE,
   MIDGARD_MARGIN_FILL,
   MIDGARD_MARGIN_WIDTH,
   MIDGARD_PAPER,
   MIDGARD_STAFF_HEIGHT,
   MIDGARD_STROKE,
-  midgardGroupLines,
-  midgardGroupTop,
-  midgardStaffBottom,
 } from './geometry';
+import {
+  FULL_STAFF_LAYOUT,
+  layoutGroupLines,
+  layoutGroupTop,
+  layoutStaffBottom,
+  type StaffLayout,
+} from './staffLayout';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -44,14 +47,22 @@ function appendRect(
   svg.append(rect);
 }
 
-/** White paper + bands + margins + 24 horizontal rules across [0, width]. */
-export function paintMidgardStaffChrome(svg: SVGSVGElement, width: number): void {
-  appendRect(svg, 0, 0, width, MIDGARD_STAFF_HEIGHT, MIDGARD_PAPER, {
+/**
+ * White paper + bands + margins + horizontal rules across [0, width].
+ * When `layout` omits outer groups, only the kept bands/lines are painted and
+ * the paper height matches `layout.staffHeight`.
+ */
+export function paintMidgardStaffChrome(
+  svg: SVGSVGElement,
+  width: number,
+  layout: StaffLayout = FULL_STAFF_LAYOUT
+): void {
+  appendRect(svg, 0, 0, width, layout.staffHeight, MIDGARD_PAPER, {
     'data-midgard-paper': 'true',
   });
 
-  for (let index = 0; index < MIDGARD_GROUP_COUNT; index++) {
-    const lines = midgardGroupLines(index);
+  for (const index of layout.groups) {
+    const lines = layoutGroupLines(index, layout);
     const color = MIDGARD_GROUP_COLORS[index] ?? MIDGARD_GROUP_COLORS[0];
     for (let band = 0; band < lines.length - 1; band++) {
       const upper = lines[band]!;
@@ -63,13 +74,13 @@ export function paintMidgardStaffChrome(svg: SVGSVGElement, width: number): void
         width,
         lower - upper - MIDGARD_STROKE,
         color,
-        { 'data-midgard-band': 'true' }
+        { 'data-midgard-band': 'true', 'data-midgard-group': String(index) }
       );
     }
   }
 
-  const top = midgardGroupTop(0);
-  const bottom = midgardStaffBottom();
+  const top = layoutGroupTop(layout.firstGroup, layout);
+  const bottom = layoutStaffBottom(layout);
   const marginHeight = bottom - top;
   appendRect(svg, 0, top, MIDGARD_MARGIN_WIDTH, marginHeight, MIDGARD_MARGIN_FILL, {
     'data-margin': 'left',
@@ -84,8 +95,8 @@ export function paintMidgardStaffChrome(svg: SVGSVGElement, width: number): void
     { 'data-margin': 'right' }
   );
 
-  for (let index = 0; index < MIDGARD_GROUP_COUNT; index++) {
-    for (const y of midgardGroupLines(index)) {
+  for (const index of layout.groups) {
+    for (const y of layoutGroupLines(index, layout)) {
       const line = document.createElementNS(SVG_NS, 'line');
       line.setAttribute('x1', '0');
       line.setAttribute('x2', String(width));
@@ -94,6 +105,7 @@ export function paintMidgardStaffChrome(svg: SVGSVGElement, width: number): void
       line.setAttribute('stroke', MIDGARD_LINE);
       line.setAttribute('stroke-width', String(MIDGARD_STROKE));
       line.setAttribute('data-midgard-line', 'true');
+      line.setAttribute('data-midgard-group', String(index));
       svg.append(line);
     }
   }

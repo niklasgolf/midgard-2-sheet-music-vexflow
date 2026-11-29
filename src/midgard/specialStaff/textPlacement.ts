@@ -9,22 +9,27 @@
  */
 
 import {
-  MIDGARD_GROUP_COUNT,
-  MIDGARD_MARGIN_WIDTH,
   MIDGARD_PAPER,
   MIDGARD_STAFF_HEIGHT,
   MIDGARD_STROKE,
-  midgardGroupLines,
-  midgardStaffBottom,
 } from './geometry';
+import {
+  FULL_STAFF_LAYOUT,
+  layoutGroupLines,
+  layoutStaffBottom,
+  type StaffLayout,
+} from './staffLayout';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Clearance between text bbox and colored groups / other ink. */
 export const TEXT_CLEARANCE = 2.5;
 
-/** Virtual external capacity while searching for a free slot (later cropped to pads). */
-const EXTERNAL_SEARCH_EXTENT = 120;
+/**
+ * Virtual external capacity while searching for a free slot (later cropped to pads).
+ * Kept modest so annotations prefer near-staff white space; pads grow from real ink.
+ */
+const EXTERNAL_SEARCH_EXTENT = 40;
 
 export interface WhiteZone {
   id: string;
@@ -63,6 +68,8 @@ export interface PlaceSpecialStaffTextOptions {
   /** Override virtual external search extent (default 120). */
   externalExtent?: number;
   clearance?: number;
+  /** Active staff layout (full or minimized). */
+  layout?: StaffLayout;
 }
 
 function rectRight(r: Rect): number {
@@ -93,10 +100,13 @@ function translateRect(r: Rect, dy: number): Rect {
 }
 
 /** Colored group vertical spans (line 1 center → line 4 center), expanded by clearance. */
-export function midgardColoredSpans(clearance = TEXT_CLEARANCE): Array<{ y0: number; y1: number }> {
+export function midgardColoredSpans(
+  clearance = TEXT_CLEARANCE,
+  layout: StaffLayout = FULL_STAFF_LAYOUT
+): Array<{ y0: number; y1: number }> {
   const spans: Array<{ y0: number; y1: number }> = [];
-  for (let i = 0; i < MIDGARD_GROUP_COUNT; i++) {
-    const lines = midgardGroupLines(i);
+  for (const i of layout.groups) {
+    const lines = layoutGroupLines(i, layout);
     const top = lines[0]!;
     const bottom = lines[lines.length - 1]!;
     spans.push({ y0: top - clearance, y1: bottom + clearance });
@@ -105,7 +115,7 @@ export function midgardColoredSpans(clearance = TEXT_CLEARANCE): Array<{ y0: num
 }
 
 /**
- * Seven potential white areas: above · 5 internal gaps · below.
+ * White areas: above · internal gaps between kept groups · below.
  * External zones use `topExtent` / `bottomExtent` so the placer can reserve space
  * that is later materialized as row-aligned SVG pads.
  */
@@ -113,11 +123,13 @@ export function midgardWhiteZones(options?: {
   topExtent?: number;
   bottomExtent?: number;
   clearance?: number;
+  layout?: StaffLayout;
 }): WhiteZone[] {
   const clearance = options?.clearance ?? TEXT_CLEARANCE;
   const topExtent = options?.topExtent ?? 0;
   const bottomExtent = options?.bottomExtent ?? 0;
-  const colored = midgardColoredSpans(clearance);
+  const layout = options?.layout ?? FULL_STAFF_LAYOUT;
+  const colored = midgardColoredSpans(clearance, layout);
   const zones: WhiteZone[] = [];
 
   const first = colored[0]!;
@@ -141,7 +153,7 @@ export function midgardWhiteZones(options?: {
     });
   }
 
-  const staffBottom = midgardStaffBottom() + MIDGARD_STROKE / 2;
+  const staffBottom = layoutStaffBottom(layout) + MIDGARD_STROKE / 2;
   zones.push({
     id: 'below',
     kind: 'external-below',
@@ -286,7 +298,11 @@ export function annotationEffectiveBox(el: Element): Rect | null {
   return Number.isFinite(dy) ? translateRect(bb, dy) : bb;
 }
 
-function collectObstacleRects(svg: SVGSVGElement, exclude: ReadonlySet<Element>): Rect[] {
+function collectObstacleRects(
+  svg: SVGSVGElement,
+  exclude: ReadonlySet<Element>,
+  staffHeight = MIDGARD_STAFF_HEIGHT
+): Rect[] {
   const out: Rect[] = [];
   const absorb = (el: Element) => {
     if (exclude.has(el)) return;
@@ -300,9 +316,9 @@ function collectObstacleRects(svg: SVGSVGElement, exclude: ReadonlySet<Element>)
     if (opacity === '0') return;
     const bb = getBBoxSafe(el);
     if (!bb) return;
-    // Skip enormous phantom boxes.
+    // Skip enormous phantom boxes (relative to this layout's staff height).
     const svgW = Number(svg.getAttribute('width')) || 0;
-    if (svgW > 0 && bb.width >= svgW - 2 && bb.height > MIDGARD_STAFF_HEIGHT * 0.45) return;
+    if (svgW > 0 && bb.width >= svgW - 2 && bb.height > staffHeight * 0.45) return;
     out.push(bb);
   };
 
@@ -338,24 +354,67 @@ function rankZones(zones: WhiteZone[], originMidY: number): WhiteZone[] {
 
 /**
  * Choose dy so the box sits in the zone, preferring the original midY when possible.
+ * External zones snap toward the staff edge (not the far outer edge).
  */
 function dyForZone(box: Rect, zone: WhiteZone): number | null {
   const h = box.height;
   if (h > zoneCapacity(zone) + 0.01) return null;
 
-  const preferredTop = box.y;
   const minTop = zone.y0;
   const maxTop = zone.y1 - h;
-  const clampedTop = Math.min(maxTop, Math.max(minTop, preferredTop));
-  // If original mid is outside, snap toward the nearer end of the zone.
   const mid = rectMidY(box);
-  let top = clampedTop;
-  if (mid < zone.y0 || mid > zone.y1) {
-    const targetMid = Math.min(zone.y1 - h / 2, Math.max(zone.y0 + h / 2, mid));
-    top = targetMid - h / 2;
-    top = Math.min(maxTop, Math.max(minTop, top));
+
+  let top: number;
+  if (zone.kind === 'external-above') {
+    // Sit just above the staff (zone.y1), unless the original mid already fits nearer.
+    const staffAdjacentTop = maxTop;
+    const preferredTop = Math.min(maxTop, Math.max(minTop, box.y));
+    top = mid < zone.y0 || mid > zone.y1 ? staffAdjacentTop : preferredTop;
+  } else if (zone.kind === 'external-below') {
+    // Sit just below the staff (zone.y0).
+    const staffAdjacentTop = minTop;
+    const preferredTop = Math.min(maxTop, Math.max(minTop, box.y));
+    top = mid < zone.y0 || mid > zone.y1 ? staffAdjacentTop : preferredTop;
+  } else {
+    const preferredTop = box.y;
+    const clampedTop = Math.min(maxTop, Math.max(minTop, preferredTop));
+    top = clampedTop;
+    if (mid < zone.y0 || mid > zone.y1) {
+      const targetMid = Math.min(zone.y1 - h / 2, Math.max(zone.y0 + h / 2, mid));
+      top = Math.min(maxTop, Math.max(minTop, targetMid - h / 2));
+    }
   }
   return top - box.y;
+}
+
+/** Candidate tops inside a zone, ordered nearest-to-staff first for external zones. */
+function zoneSlotTops(zone: WhiteZone, boxHeight: number): number[] {
+  const capacity = zoneCapacity(zone);
+  if (boxHeight > capacity + 0.01) return [];
+  const minTop = zone.y0;
+  const maxTop = zone.y1 - boxHeight;
+  const slots = Math.max(1, Math.floor(capacity / Math.max(boxHeight, 8)));
+  const tops: number[] = [];
+
+  if (zone.kind === 'external-above') {
+    // From staff edge upward.
+    for (let s = 0; s < slots; s++) {
+      tops.push(maxTop - (s / slots) * (capacity - boxHeight));
+    }
+    tops.push(minTop);
+  } else if (zone.kind === 'external-below') {
+    // From staff edge downward.
+    for (let s = 0; s < slots; s++) {
+      tops.push(minTop + (s / slots) * (capacity - boxHeight));
+    }
+    tops.push(maxTop);
+  } else {
+    for (let s = 0; s < slots; s++) {
+      tops.push(minTop + (s / slots) * (capacity - boxHeight));
+    }
+    tops.push(maxTop);
+  }
+  return tops;
 }
 
 function collides(box: Rect, obstacles: readonly Rect[], clearance: number): boolean {
@@ -387,10 +446,13 @@ export function placeSpecialStaffText(
 ): TextPlacementResult {
   const clearance = options.clearance ?? TEXT_CLEARANCE;
   const extent = options.externalExtent ?? EXTERNAL_SEARCH_EXTENT;
+  const layout = options.layout ?? FULL_STAFF_LAYOUT;
+  const staffHeight = layout.staffHeight;
   const zones = midgardWhiteZones({
     topExtent: extent,
     bottomExtent: extent,
     clearance,
+    layout,
   });
 
   const roots = collectTextAnnotationRoots(svg);
@@ -406,7 +468,7 @@ export function placeSpecialStaffText(
     .sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y);
 
   const exclude = new Set<Element>(items.map((i) => i.el));
-  const staticObstacles = collectObstacleRects(svg, exclude);
+  const staticObstacles = collectObstacleRects(svg, exclude, staffHeight);
   const placedBoxes: Rect[] = [];
 
   for (const item of items) {
@@ -432,18 +494,13 @@ export function placeSpecialStaffText(
     let placedZone: WhiteZone | null = null;
 
     for (const zone of ranked) {
-      // Try preferred dy, then a few vertical slots inside the zone.
+      // Preferred dy first, then slots ordered nearest-to-staff for external zones.
       const candidates: number[] = [];
       const primary = dyForZone(box, zone);
       if (primary !== null) candidates.push(primary);
-
-      const slots = Math.max(1, Math.floor(zoneCapacity(zone) / Math.max(box.height, 8)));
-      for (let s = 0; s < slots; s++) {
-        const top = zone.y0 + (s / slots) * (zoneCapacity(zone) - box.height);
+      for (const top of zoneSlotTops(zone, box.height)) {
         candidates.push(top - box.y);
       }
-      // Also try bottom-aligned.
-      candidates.push(zone.y1 - box.height - box.y);
 
       const unique = [...new Set(candidates.map((d) => Math.round(d * 100) / 100))];
       for (const dy of unique) {
@@ -479,7 +536,7 @@ export function placeSpecialStaffText(
       topPad = Math.max(topPad, Math.max(0, -placed.y + clearance));
     }
     if (placedZone.kind === 'external-below') {
-      const overflow = rectBottom(placed) - MIDGARD_STAFF_HEIGHT;
+      const overflow = rectBottom(placed) - staffHeight;
       bottomPad = Math.max(bottomPad, Math.max(0, overflow + clearance));
     }
   }
@@ -491,8 +548,8 @@ export function placeSpecialStaffText(
  * Apply identical top/bottom pads to every measure in a Special Staff row so
  * colored groups stay vertically aligned. Expands SVG height; does not scale.
  *
- * Pad / margin rects are painted *behind* the content wrap so notes, ledgers,
- * and ossia that extend into the white external areas stay visible.
+ * External pads are white only. Shaded margins stay on the in-wrap chrome
+ * (first staff line → last staff line) and are NOT extended through pads.
  */
 export function applySpecialStaffRowPads(
   svgs: SVGSVGElement[],
@@ -537,29 +594,26 @@ export function applySpecialStaffRowPads(
       svg.append(rect);
     };
 
-    // Background layers first (behind musical ink).
+    // White external pads only — never paint shaded margins into these regions.
     if (t > 0) appendPadRect(0, t, MIDGARD_PAPER, 'above');
     if (b > 0) appendPadRect(t + staffHeight, b, MIDGARD_PAPER, 'below');
 
-    const marginFill = 'rgba(128, 128, 128, 0.10)';
-    appendPadRect(0, newH, marginFill, 'margin-ext-left', 0, MIDGARD_MARGIN_WIDTH);
-    appendPadRect(
-      0,
-      newH,
-      marginFill,
-      'margin-ext-right',
-      Math.max(0, width - MIDGARD_MARGIN_WIDTH),
-      MIDGARD_MARGIN_WIDTH
-    );
-
     // Extend the in-wrap paper so notes / ossia below the staff sit on white paper
-    // inside the content layer (not only on the behind-pad rect).
+    // inside the content layer. Top overflow uses the behind-pad rect (also white).
     const paper = wrap.querySelector('[data-midgard-paper="true"]');
-    if (paper && b > 0) {
-      paper.setAttribute('height', String(staffHeight + b));
+    if (paper) {
+      if (t > 0) {
+        // Grow paper upward in content space so ink above y=0 sits on white
+        // (transform then shifts the whole wrap down by t).
+        paper.setAttribute('y', String(-t));
+        paper.setAttribute('height', String(staffHeight + t + b));
+      } else if (b > 0) {
+        paper.setAttribute('height', String(staffHeight + b));
+      }
     }
 
     // Content on top — notes may paint into the external white pads.
+    // In-wrap shaded margins (data-margin) already span first→last staff line only.
     svg.append(wrap);
 
     svg.setAttribute('height', String(newH));
@@ -573,6 +627,12 @@ export function applySpecialStaffRowPads(
 }
 
 /** True when a rect overlaps any colored group span (for verification). */
-export function rectOverlapsColoredGroup(box: Rect, clearance = TEXT_CLEARANCE): boolean {
-  return midgardColoredSpans(clearance).some((s) => box.y < s.y1 && rectBottom(box) > s.y0);
+export function rectOverlapsColoredGroup(
+  box: Rect,
+  clearance = TEXT_CLEARANCE,
+  layout: StaffLayout = FULL_STAFF_LAYOUT
+): boolean {
+  return midgardColoredSpans(clearance, layout).some(
+    (s) => box.y < s.y1 && rectBottom(box) > s.y0
+  );
 }
