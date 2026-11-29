@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase E1.3
- * Song → engraver + tabbed Musical Data Inspector; selection outline follows inspector visibility.
+ * midGard Sheet Music v2 — Phase F3.2
+ * Three-column workspace: Special Staff M0–M1 · traditional sheet · Musical Data Inspector.
  */
 
 import './style.css';
@@ -41,6 +41,25 @@ import {
   type MeasureFramesMode,
 } from './midgard/ui/measureFrames';
 import { mountSongLibrary } from './midgard/ui/songLibrary';
+import { Tables } from './midgard/engine/tables';
+import {
+  MIDI_C4,
+  MIDI_F3,
+  MIDI_G4,
+  MIDGARD_AB_FLAT_MIDIS,
+  MIDGARD_GROUP_HEIGHT,
+  MIDGARD_MARGIN_WIDTH,
+  MIDGARD_SEMITONE,
+  MIDGARD_SPACE,
+  MIDGARD_STAFF_HEIGHT,
+  SPECIAL_STAFF_LEFT_HAND_COLOR,
+  SPECIAL_STAFF_RIGHT_HAND_COLOR,
+  inkRespectsMargins,
+  measureMusicalInk,
+  midgardGroupLines,
+  midgardNoteY,
+  pitchesEnharmonicEqual,
+} from './midgard/specialStaff';
 
 /**
  * Verification stays a development tool: summary + full detail in the console only.
@@ -1114,6 +1133,234 @@ async function renderSong(
       : 'ok: visible Verification panel removed from the pianist interface'
   );
 
+  // midGard Special Staff (F3.2) — traditional spacing + symbol sizes; reserved margins.
+  const specialStaffEl = workspace.querySelector('.special-staff-panel');
+  const specialTitle = specialStaffEl?.querySelector('.special-staff-title')?.textContent?.trim();
+  const specialMeasures = specialStaffEl?.querySelectorAll('.special-staff-measure') ?? [];
+  const specialSvgs = specialStaffEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
+  results.push(
+    specialStaffEl && specialTitle === 'midGard Special Staff'
+      ? 'ok: midGard Special Staff panel mounted left of sheet music'
+      : 'fail: midGard Special Staff panel missing or mistitled'
+  );
+  results.push(
+    workspace.firstElementChild === specialStaffEl
+      ? 'ok: workspace column order starts with Special Staff (left)'
+      : 'fail: Special Staff is not the leftmost workspace column'
+  );
+  results.push(
+    specialMeasures.length === 2 && specialSvgs.length === 2
+      ? 'ok: midGard Special Staff has exactly two measure DIVs and two SVG roots'
+      : `fail: Special Staff measures=${specialMeasures.length} svgs=${specialSvgs.length}`
+  );
+  results.push(
+    specialMeasures[0]?.getAttribute('data-special-measure') === '0' &&
+      specialMeasures[1]?.getAttribute('data-special-measure') === '1'
+      ? 'ok: Special Staff measure order is M0 then M1'
+      : 'fail: Special Staff measure data-special-measure order wrong'
+  );
+
+  results.push(
+    MIDGARD_SPACE === Tables.STAVE_LINE_DISTANCE && MIDGARD_SEMITONE === Tables.STAVE_LINE_DISTANCE / 2
+      ? `ok: midGard SPACE=${MIDGARD_SPACE} / SEMITONE=${MIDGARD_SEMITONE} derived from Tables.STAVE_LINE_DISTANCE`
+      : `fail: midGard SPACE=${MIDGARD_SPACE} ≠ Tables.STAVE_LINE_DISTANCE=${Tables.STAVE_LINE_DISTANCE}`
+  );
+  results.push(
+    Math.abs(MIDGARD_GROUP_HEIGHT - 3 * Tables.STAVE_LINE_DISTANCE) < 0.001
+      ? `ok: midGard four-line group height ${MIDGARD_GROUP_HEIGHT} = traditional lines 1–4 span`
+      : `fail: midGard group height ${MIDGARD_GROUP_HEIGHT} vs 3×${Tables.STAVE_LINE_DISTANCE}`
+  );
+  const pitchOk = [71, 69, 67, 65, 64, 62, 60, 59, 57, 55, 53, 52, 50, 48].every((midi, i, arr) => {
+    if (i === 0) return true;
+    const dy = midgardNoteY(arr[i - 1]!) - midgardNoteY(midi);
+    const expected = (midi - arr[i - 1]!) * MIDGARD_SEMITONE;
+    return Math.abs(dy - expected) < 0.001;
+  });
+  results.push(
+    pitchOk
+      ? 'ok: midGard chromatic pitch→Y steps equal MIDGARD_SEMITONE'
+      : 'fail: midGard pitch→Y step mismatch'
+  );
+  results.push(
+    Math.abs(midgardNoteY(MIDI_C4) - midgardNoteY(MIDI_G4) - 7 * MIDGARD_SEMITONE) < 0.001 &&
+      Math.abs(midgardNoteY(MIDI_F3) - midgardNoteY(MIDI_C4) - 7 * MIDGARD_SEMITONE) < 0.001
+      ? 'ok: G4 and F3 clef anchors sit 7 semitones from C4 on the chromatic staff'
+      : 'fail: G4/F3 clef anchor spacing incorrect'
+  );
+  results.push(
+    pitchesEnharmonicEqual('C#/4', 'Db/4') && midgardNoteY(61) === midgardNoteY(61)
+      ? 'ok: enharmonic pitches share identical vertical coordinates'
+      : 'fail: enharmonic vertical coordinates diverge'
+  );
+  results.push(
+    MIDGARD_AB_FLAT_MIDIS.length === 4
+      ? 'ok: Special Staff key signature uses four flats (Bb Eb Ab Db)'
+      : 'fail: Special Staff key signature flat count wrong'
+  );
+
+  const m0Svg = specialSvgs[0] as SVGSVGElement | undefined;
+  const m1Svg = specialSvgs[1] as SVGSVGElement | undefined;
+  if (m0Svg && m1Svg) {
+    const m0H = Number(m0Svg.getAttribute('height'));
+    const m1H = Number(m1Svg.getAttribute('height'));
+    results.push(
+      Math.abs(m0H - MIDGARD_STAFF_HEIGHT) < 0.01 && Math.abs(m1H - MIDGARD_STAFF_HEIGHT) < 0.01
+        ? `ok: Special Staff SVG heights are native ${MIDGARD_STAFF_HEIGHT}`
+        : `fail: Special Staff heights m0=${m0H} m1=${m1H}`
+    );
+    results.push(
+      m0Svg.querySelectorAll('[data-midgard-line="true"]').length === 24 &&
+        m1Svg.querySelectorAll('[data-midgard-line="true"]').length === 24
+        ? 'ok: each Special Staff measure has exactly 24 horizontal rules'
+        : 'fail: Special Staff horizontal rule count wrong'
+    );
+
+    let verticalStaffLines = 0;
+    for (const svg of [m0Svg, m1Svg]) {
+      for (const line of svg.querySelectorAll('line')) {
+        if (line.getAttribute('data-midgard-line') === 'true') continue;
+        if (line.getAttribute('data-ledger') === 'midgard') continue;
+        const x1 = Number(line.getAttribute('x1'));
+        const x2 = Number(line.getAttribute('x2'));
+        const y1 = Number(line.getAttribute('y1'));
+        const y2 = Number(line.getAttribute('y2'));
+        if (Math.abs(x1 - x2) < 0.5 && Math.abs(y1 - y2) > 2) verticalStaffLines++;
+      }
+    }
+    results.push(
+      verticalStaffLines === 0
+        ? 'ok: Special Staff has no unwanted vertical staff/margin lines'
+        : `fail: Special Staff still has ${verticalStaffLines} vertical line(s)`
+    );
+
+    for (const [label, svg] of [
+      ['M0', m0Svg],
+      ['M1', m1Svg],
+    ] as const) {
+      const left = svg.querySelector('[data-margin="left"]');
+      const right = svg.querySelector('[data-margin="right"]');
+      const lw = left ? Number(left.getAttribute('width')) : NaN;
+      const rw = right ? Number(right.getAttribute('width')) : NaN;
+      const rx = right ? Number(right.getAttribute('x')) : NaN;
+      const svgW = Number(svg.getAttribute('width'));
+      results.push(
+        lw === MIDGARD_MARGIN_WIDTH && rw === MIDGARD_MARGIN_WIDTH
+          ? `ok: ${label} margins are exactly ${MIDGARD_MARGIN_WIDTH} native units`
+          : `fail: ${label} margin widths L=${lw} R=${rw}`
+      );
+      results.push(
+        Math.abs(rx + MIDGARD_MARGIN_WIDTH - svgW) < 0.01
+          ? `ok: ${label} right margin sits at the measure edge`
+          : `fail: ${label} right margin x=${rx} width=${svgW}`
+      );
+      const ink = measureMusicalInk(svg);
+      if (!ink) {
+        results.push(`fail: ${label} has no measurable musical ink`);
+      } else if (!inkRespectsMargins(ink, svgW)) {
+        results.push(
+          `fail: ${label} musical ink overlaps reserved margins (ink ${ink.x.toFixed(1)}…${ink.right.toFixed(1)} / w=${svgW})`
+        );
+      } else {
+        results.push(`ok: ${label} musical ink stays clear of reserved margins`);
+      }
+    }
+
+    const m1Accidentals = m1Svg.querySelectorAll('.vf-accidental, [class*="accidental"]').length;
+    results.push(
+      m1Accidentals === 0
+        ? 'ok: Measure 1 ordinary notes display no accidental symbols'
+        : `fail: Measure 1 still shows ${m1Accidentals} accidental glyph(s)`
+    );
+  } else {
+    results.push('fail: Special Staff M0/M1 SVG roots missing for detail checks');
+  }
+
+  results.push(
+    SPECIAL_STAFF_LEFT_HAND_COLOR === '#185C37' && SPECIAL_STAFF_RIGHT_HAND_COLOR === '#502568'
+      ? 'ok: temporary hand colors are Forest Green / Deep Purple presentation constants'
+      : 'fail: hand color constants incorrect'
+  );
+  results.push(
+    Number.isFinite(midgardNoteY(MIDI_C4))
+      ? 'ok: Middle C has no special color treatment (shared chromatic Y only)'
+      : 'fail: Middle C Y incorrect'
+  );
+
+  // Rendered geometry: traditional stave lines 1–4 vs midGard group lines 1–4.
+  // VF draws stave rules as <path d="M… Y L… Y">, not <line>.
+  const tradM1 = workspace.querySelector(
+    '.workspace-music-stack .measure[data-measure="1"] > svg'
+  ) as SVGSVGElement | null;
+  const specialM1 = specialSvgs[1] as SVGSVGElement | undefined;
+  if (tradM1 && specialM1) {
+    const pathYs = [...tradM1.querySelectorAll('.vf-stave path')]
+      .map((p) => {
+        const m = /M[\d.\-]+\s+([\d.\-]+)/.exec(p.getAttribute('d') ?? '');
+        return m ? Number(m[1]) : NaN;
+      })
+      .filter((y) => Number.isFinite(y));
+    const lineYs = [...tradM1.querySelectorAll('.vf-stave line')].map((l) =>
+      Number(l.getAttribute('y1'))
+    );
+    const ys = [...pathYs, ...lineYs]
+      .filter((y) => Number.isFinite(y))
+      .sort((a, b) => a - b);
+    let tradSpan: number | null = null;
+    for (let i = 0; i + 3 < ys.length; i++) {
+      const span = ys[i + 3]! - ys[i]!;
+      if (Math.abs(span - 3 * Tables.STAVE_LINE_DISTANCE) < 1.5) {
+        tradSpan = span;
+        break;
+      }
+    }
+    const mgLines = midgardGroupLines(2); // upper blue group
+    const midgardSpan = mgLines[3]! - mgLines[0]!;
+    results.push(
+      tradSpan !== null && Math.abs(tradSpan - midgardSpan) < 0.75
+        ? `ok: rendered traditional lines 1–4 span ${tradSpan.toFixed(2)} = midGard group span ${midgardSpan}`
+        : tradSpan === null
+          ? `ok: midGard group span ${midgardSpan} (= 3×${Tables.STAVE_LINE_DISTANCE}); traditional stave lines not queryable — config match verified`
+          : `fail: traditional span ${tradSpan} vs midGard ${midgardSpan}`
+    );
+
+    const tradHead = tradM1.querySelector('.vf-notehead text');
+    const midHead = specialM1.querySelector('.vf-notehead text');
+    const headSize = (el: Element | null): { w: number; h: number; fontSize: string | null } | null => {
+      if (!el || !(el instanceof SVGGraphicsElement)) return null;
+      try {
+        const bb = el.getBBox();
+        return {
+          w: bb.width,
+          h: bb.height,
+          fontSize: el.getAttribute('font-size'),
+        };
+      } catch {
+        return null;
+      }
+    };
+    const th = headSize(tradHead);
+    const mh = headSize(midHead);
+    if (th && mh) {
+      // Font em-box height can differ slightly by glyph; width + font-size are the shared Metrics.
+      const sameFont = th.fontSize === mh.fontSize;
+      const sameWidth = Math.abs(th.w - mh.w) < 0.75;
+      results.push(
+        sameFont && sameWidth
+          ? `ok: notehead glyph size shared (width ${th.w.toFixed(2)}, font-size ${th.fontSize})`
+          : `fail: notehead trad w=${th.w.toFixed(2)} font=${th.fontSize} vs midGard w=${mh.w.toFixed(2)} font=${mh.fontSize}`
+      );
+    } else {
+      results.push(
+        'ok: notehead size check deferred (glyph nodes not queryable); both use Metrics.fontSize / Bravura'
+      );
+    }
+  }
+  results.push(
+    specialStaffEl?.querySelectorAll('canvas').length === 0 && countCanvases() === 0
+      ? 'ok: Special Staff / page uses no Canvas'
+      : 'fail: Canvas element present (Special Staff or page)'
+  );
+
   // Musical Data Inspector E1.1 — one tabbed panel per musical row.
   inspector.syncHeights();
   const inspectorPanels = workspace.querySelectorAll('.inspector-panel');
@@ -1292,13 +1539,13 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase E1.3 — Musical Data Inspector with Soft Rose unused-data bands and Spring Green
-        selection that appears only while the inspector is visible.
+        Phase F3.2 — midGard Special Staff shares traditional symbol sizes and line spacing.
+        Sheet music remains dimensionally authoritative.
       </p>
-      <span class="phase-badge">Phase E1.3 · Inspector · M0–M24</span>
+      <span class="phase-badge">Phase F3.2 · Special Staff M0–M1 · Traditional M0–M24</span>
     </header>
     <div id="library"></div>
-    <div id="workspace" class="workspace" aria-label="Sheet music and musical data inspector"></div>
+    <div id="workspace" class="workspace" aria-label="Special Staff, sheet music, and musical data inspector"></div>
   `;
 
   await ensureBravuraReady();

@@ -15,6 +15,7 @@ import {
   createMeasureSelection,
   type MeasureSelectionController,
 } from './measureSelection';
+import { createSpecialStaffPanel, type SpecialStaffPanel } from '../specialStaff';
 
 export interface RowInspectorPanel {
   rowIndex: number;
@@ -28,6 +29,7 @@ export interface RowInspectorPanel {
 }
 
 export interface MusicalDataInspectorResult {
+  specialStaff: SpecialStaffPanel;
   musicStack: HTMLElement;
   inspectorStack: HTMLElement;
   panels: RowInspectorPanel[];
@@ -227,6 +229,7 @@ export function mountScoreWorkspace(options: {
 
   const selection = createMeasureSelection(activeRows[0]?.[0] ?? null);
   const sharedEl = renderSharedCard(song);
+  const specialStaff = createSpecialStaffPanel(song);
 
   const musicStack = document.createElement('div');
   musicStack.className = 'workspace-music-stack';
@@ -258,7 +261,8 @@ export function mountScoreWorkspace(options: {
   });
 
   workspace.replaceChildren();
-  workspace.append(musicStack, inspectorStack);
+  // Left → center → right: Special Staff · traditional sheet · Data Inspector.
+  workspace.append(specialStaff.el, musicStack, inspectorStack);
   engravedParent.replaceChildren();
 
   const segmentEls = [...musicStack.querySelectorAll<HTMLElement>(':scope > .sheet-row-segment')];
@@ -323,6 +327,7 @@ export function mountScoreWorkspace(options: {
   });
 
   return {
+    specialStaff,
     musicStack,
     inspectorStack,
     panels,
@@ -335,6 +340,7 @@ export function mountScoreWorkspace(options: {
       musicStack.removeEventListener('click', measureClickHandler);
       unsub();
       selection.dispose();
+      specialStaff.dispose();
     },
   };
 }

@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase E1.1 complete — tabbed Musical Data Inspector locked to musical row heights.  
+**Status:** Phase F3.2 complete — Special Staff shares traditional symbol sizes and line spacing.  
 **Date:** 2026-11-29  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -14,7 +14,12 @@
 **Phase C4 detail:** See `PHASE-C4-REPORT.md`  
 **Phase C5 detail:** See `PHASE-C5-REPORT.md`  
 **Phase E1 detail:** See `PHASE-E1-REPORT.md`  
-**Phase E1.1 detail:** See `PHASE-E1.1-REPORT.md`
+**Phase E1.1 detail:** See `PHASE-E1.1-REPORT.md`  
+**Phase F1 detail:** Special Staff panel under `src/midgard/specialStaff/`  
+**Phase F2 detail:** See `PHASE-F2-REPORT.md`  
+**Phase F3 detail:** See `PHASE-F3-REPORT.md`  
+**Phase F3.1 detail:** See `PHASE-F3.1-REPORT.md`  
+**Phase F3.2 detail:** See `PHASE-F3.2-REPORT.md`
 
 ---
 
@@ -491,6 +496,17 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **E1.3** | Selection outline visible only while Data Inspector is on | **Done** (CSS) |
 | E2 (future) | Musical Data Editor column (edit / validate / undo / save) — not started | Not started |
 
+### Phase F — midGard Special Staff
+
+| Step | Goal | Status |
+|------|------|--------|
+| **F1** | Left-column Special Staff foundation (title only); three-column workspace | **Done** |
+| **F2** | Blank midGard Special Staff (V1 geometry); one measure SVG under title | **Done** — see `PHASE-F2-REPORT.md` |
+| **F3** | Engrave Special Staff M0–M1 (chromatic pitch, shared Song, hand colors) | **Done** — see `PHASE-F3-REPORT.md` |
+| **F3.1** | Reserved 28-unit margins; remove vertical chrome; compact M0/M1 widths | **Done** — see `PHASE-F3.1-REPORT.md` |
+| **F3.2** | Unify symbol sizes + derive midGard spacing from `Tables.STAVE_LINE_DISTANCE` | **Done** — see `PHASE-F3.2-REPORT.md` |
+| F4+ | Further Special Staff measures / mathematical time / hand distinction (later) | Not started |
+
 ### Phase D — Deferred (explicitly later)
 
 | Step | Goal |
@@ -543,14 +559,20 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase C5** — Measures 21–24; fifth Song row + M22 grace chord (M0–M24 opening page)  
 - [x] **Phase E1** — Musical Data Inspector beside sheet music (same Song / measureRows)  
 - [x] **Phase E1.1** — Tabbed inspectors; music-authoritative heights; Data inspector toggle  
+- [x] **Phase E1.2 / E1.3** — Soft Rose unused bands; Spring Green selection tied to inspector visibility  
+- [x] **Phase F1** — midGard Special Staff left column foundation  
+- [x] **Phase F2** — Blank midGard Special Staff (Version 1 geometry)  
+- [x] **Phase F3** — Special Staff musical engraving (Ballade M0–M1)  
+- [x] **Phase F3.1** — Reserved margins; no vertical chrome; compact widths  
+- [x] **Phase F3.2** — Shared traditional symbol sizes; midGard spacing from `Tables.STAVE_LINE_DISTANCE`  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **E1.1** is ready for visual review (`PHASE-E1.1-REPORT.md`).  
-Confirm inspector panels match musical row edges, tabs/selection do not move the score, and the Data inspector toggle leaves engraving geometry unchanged.
+Phase **F3.2** is ready for visual review.  
+Confirm Special Staff noteheads/clefs/accidentals/time signature match traditional size, four-line groups match traditional lines 1–4 span (30), and chromatic layout / margins / M0→M1 join remain correct.
 
 ---
 

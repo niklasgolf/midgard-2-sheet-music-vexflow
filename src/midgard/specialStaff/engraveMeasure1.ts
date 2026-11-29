@@ -1,0 +1,314 @@
+/**
+ * midGard Special Staff — Measure 1 (both hands on one chromatic staff).
+ * Phase F3.1: reserved margins, no VF stave chrome, content-derived width.
+ */
+
+import {
+  Category,
+  Factory,
+  GhostNote,
+  MeasureHost,
+  isStaveNote,
+  type Note,
+  type StemmableNote,
+  type SVGContext,
+  type Voice,
+} from '../engine';
+import type { MeasureContext } from '../engraving/context';
+import { makeVoiceFromSpec } from '../engraving/ordinaryMeasure';
+import { collectNoteById } from '../engraving/noteIds';
+import {
+  applyIntraMeasureSpans,
+  applyPreFormatAttachments,
+  placeHairpinBaselines,
+  placePedalBaselines,
+  type MeasureDecorationContext,
+} from '../engraving/applyDecorations';
+import type {
+  SerializableCompositionSpec,
+  SerializableMeasureSpec,
+} from '../song/types';
+import {
+  MIDGARD_LINE,
+  MIDGARD_MARGIN_WIDTH,
+  MIDGARD_PAPER,
+  MIDGARD_SEMITONE,
+  MIDGARD_SPACE,
+  MIDGARD_STAFF_HEIGHT,
+  midgardLedgerYs,
+  midgardStaveLine,
+  midgardStaveOriginY,
+} from './geometry';
+import { specialStaffHandColor, type SpecialStaffHand } from './handColors';
+import { midiFromKey } from './pitch';
+import {
+  inkRespectsMargins,
+  measureMusicalInk,
+  paintMidgardStaffChrome,
+  stripUnwantedVerticalLines,
+  widthFromInk,
+} from './staffChrome';
+
+export interface EngraveMidgardMeasure1Options {
+  parent: HTMLElement;
+  context: MeasureContext;
+  trebleMeasure: SerializableMeasureSpec;
+  bassMeasure: SerializableMeasureSpec;
+  composition?: SerializableCompositionSpec;
+}
+
+export interface EngraveMidgardMeasure1Result {
+  host: MeasureHost;
+  width: number;
+  height: number;
+  voices: Voice[];
+  noteById: Map<string, Note>;
+}
+
+function stripAccidentals(note: StemmableNote): void {
+  if (!isStaveNote(note)) return;
+  const mods = note.getModifiers();
+  for (let i = mods.length - 1; i >= 0; i--) {
+    if (mods[i]?.getCategory() === Category.Accidental) {
+      mods.splice(i, 1);
+    }
+  }
+}
+
+function disableVfLedgers(note: StemmableNote): void {
+  if (!isStaveNote(note)) return;
+  note.drawLedgerLines = () => undefined;
+}
+
+function remapToMidgardLines(note: StemmableNote, hand: SpecialStaffHand): void {
+  if (note instanceof GhostNote) return;
+  if (!isStaveNote(note)) return;
+
+  if (note.isRest()) {
+    const restMidi = hand === 'right' ? 71 : 55;
+    note.setKeyLine(0, midgardStaveLine(restMidi));
+    stripAccidentals(note);
+    disableVfLedgers(note);
+    return;
+  }
+
+  const clef = hand === 'right' ? 'treble' : 'bass';
+  for (let i = 0; i < note.keys.length; i++) {
+    const key = note.keys[i]!;
+    const midi = midiFromKey(key, clef);
+    note.setKeyLine(i, midgardStaveLine(midi));
+    note.setAttribute(`data-midi-${i}`, String(midi));
+  }
+  stripAccidentals(note);
+  disableVfLedgers(note);
+}
+
+function colorHandNotes(notes: StemmableNote[], hand: SpecialStaffHand): void {
+  const color = specialStaffHandColor(hand);
+  const style = { fillStyle: color, strokeStyle: color };
+  for (const note of notes) {
+    if (note instanceof GhostNote) continue;
+    note.setStyle(style);
+    note.getBeam()?.setStyle(style);
+    if (isStaveNote(note)) {
+      for (const mod of note.getModifiers()) {
+        const cat = mod.getCategory();
+        if (cat === Category.Dot || cat === Category.Flag) {
+          mod.setStyle(style);
+        }
+      }
+    }
+  }
+}
+
+function drawMidgardLedgers(svg: SVGSVGElement, notes: StemmableNote[]): void {
+  for (const note of notes) {
+    if (!isStaveNote(note) || note.isRest()) continue;
+    const absX = note.getAbsoluteX();
+    const half = MIDGARD_SPACE;
+    for (let i = 0; i < note.keys.length; i++) {
+      const raw = note.getAttribute(`data-midi-${i}`);
+      const midi = raw ? Number(raw) : midiFromKey(note.keys[i]!, 'treble');
+      for (const y of midgardLedgerYs(midi)) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', String(absX - half));
+        line.setAttribute('x2', String(absX + half));
+        line.setAttribute('y1', String(y));
+        line.setAttribute('y2', String(y));
+        line.setAttribute('stroke', MIDGARD_LINE);
+        line.setAttribute('stroke-width', '1.25');
+        line.setAttribute('data-ledger', 'midgard');
+        svg.append(line);
+      }
+    }
+  }
+}
+
+/**
+ * Engrave Measure 1 into one midGard SVG (RH + LH share the chromatic staff).
+ * Single draw pass — Factory.draw() resets its queue unless retain is used, so we
+ * format first, size from content + margins, then paint chrome and draw once.
+ */
+export function engraveMidgardMeasure1(
+  options: EngraveMidgardMeasure1Options
+): EngraveMidgardMeasure1Result {
+  const host = new MeasureHost({
+    parent: options.parent,
+    measureNumber: 1,
+    width: 520,
+    height: MIDGARD_STAFF_HEIGHT,
+    className: 'special-staff-measure',
+    background: MIDGARD_PAPER,
+  });
+  host.element.dataset.specialMeasure = '1';
+  host.element.setAttribute('aria-label', 'midGard Special Staff measure 1');
+
+  const ctx = host.getContext() as SVGContext;
+  const svg = host.getSvg();
+  svg.classList.add('special-staff-svg');
+  svg.setAttribute('data-notation', 'midgard');
+  svg.style.stroke = 'none';
+
+  const factory = new Factory({
+    renderer: { elementId: null, width: 520, height: MIDGARD_STAFF_HEIGHT },
+  });
+  factory.setContext(ctx);
+
+  const score = factory.EasyScore({ throwOnError: true });
+  score.set({ time: options.context.timeSignature });
+
+  const system = factory.System({
+    x: MIDGARD_MARGIN_WIDTH,
+    y: midgardStaveOriginY(),
+    spaceBetweenStaves: 0,
+    noPadding: true,
+    autoWidth: true,
+  });
+
+  const rhBuilt = options.trebleMeasure.voices.map((v) =>
+    makeVoiceFromSpec(factory, score, v, options.context.trebleClef, options.context.timeSignature)
+  );
+  const lhBuilt = options.bassMeasure.voices.map((v) =>
+    makeVoiceFromSpec(factory, score, v, options.context.bassClef, options.context.timeSignature)
+  );
+
+  for (const b of rhBuilt) {
+    for (const n of b.notes) remapToMidgardLines(n, 'right');
+    colorHandNotes(b.notes, 'right');
+  }
+  for (const b of lhBuilt) {
+    for (const n of b.notes) remapToMidgardLines(n, 'left');
+    colorHandNotes(b.notes, 'left');
+  }
+
+  const allVoices = [...rhBuilt.map((b) => b.voice), ...lhBuilt.map((b) => b.voice)];
+  const allNotes = [...rhBuilt.flatMap((b) => b.notes), ...lhBuilt.flatMap((b) => b.notes)];
+
+  const stave = system.addStave({
+    voices: allVoices,
+    options: {
+      leftBar: false,
+      rightBar: false,
+      numLines: 5,
+      spacingBetweenLinesPx: MIDGARD_SEMITONE,
+      spaceAboveStaffLn: 0,
+      spaceBelowStaffLn: 0,
+      clef: 'treble',
+    },
+  });
+  stave.setConfigForLines(Array.from({ length: 5 }, () => ({ visible: false })));
+  stave.draw = () => {
+    stave.setRendered();
+  };
+
+  const originY = midgardStaveOriginY();
+  const noteById = collectNoteById(allNotes);
+
+  const decorationCtx: MeasureDecorationContext | undefined = options.composition
+    ? {
+        factory,
+        noteById,
+        composition: options.composition,
+        ordinaryMeasure: 1,
+        key: options.context.key,
+        staves: { treble: stave, bass: stave },
+      }
+    : undefined;
+
+  let spanResult: ReturnType<typeof applyIntraMeasureSpans> = { hairpins: [], pedals: [] };
+  if (decorationCtx) {
+    applyPreFormatAttachments(decorationCtx);
+    spanResult = applyIntraMeasureSpans(decorationCtx);
+  }
+
+  // Format only — no draw yet (Factory.draw resets its queue afterward).
+  ctx.clear();
+  system.setContext(ctx).format();
+  stave.setY(originY);
+  for (const voice of allVoices) {
+    for (const tickable of voice.getTickables()) tickable.setStave(stave);
+  }
+  if (decorationCtx) {
+    placeHairpinBaselines(spanResult.hairpins, { treble: stave, bass: stave });
+    placePedalBaselines(spanResult.pedals, { bass: stave });
+  }
+
+  // Content band ends at system.x + system.width; add right reserved margin.
+  let finalWidth = Math.ceil(MIDGARD_MARGIN_WIDTH + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4);
+  host.resize(finalWidth, MIDGARD_STAFF_HEIGHT);
+  ctx.clear();
+  paintMidgardStaffChrome(svg, finalWidth);
+  stave.setWidth(finalWidth - MIDGARD_MARGIN_WIDTH);
+  stave.setY(originY);
+
+  factory.draw({ retain: true });
+  drawMidgardLedgers(svg, allNotes);
+  for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
+  for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
+  stripUnwantedVerticalLines(svg);
+
+  // Tighten / expand from true ink bounding boxes (glyphs, stems, fingering).
+  const ink = measureMusicalInk(svg);
+  if (ink) {
+    const needed = widthFromInk(ink, 4);
+    const leftPad = Math.max(0, MIDGARD_MARGIN_WIDTH - ink.x);
+    if (leftPad > 0.5 || needed > finalWidth + 0.5 || !inkRespectsMargins(ink, finalWidth)) {
+      // Shift music right if ink entered the left margin: bump system x and reformat.
+      if (leftPad > 0.5) {
+        system.setX(MIDGARD_MARGIN_WIDTH + Math.ceil(leftPad));
+        system.format();
+        stave.setY(originY);
+        for (const voice of allVoices) {
+          for (const tickable of voice.getTickables()) tickable.setStave(stave);
+        }
+      }
+      finalWidth = Math.max(
+        needed,
+        Math.ceil(system.getX() + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4)
+      );
+      host.resize(finalWidth, MIDGARD_STAFF_HEIGHT);
+      ctx.clear();
+      paintMidgardStaffChrome(svg, finalWidth);
+      stave.setWidth(Math.max(40, finalWidth - system.getX()));
+      for (const voice of allVoices) {
+        for (const tickable of voice.getTickables()) tickable.setRendered(false);
+      }
+      for (const b of [...rhBuilt, ...lhBuilt]) {
+        for (const n of b.notes) n.getBeam()?.setRendered(false);
+      }
+      factory.draw({ retain: true });
+      drawMidgardLedgers(svg, allNotes);
+      for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
+      for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
+      stripUnwantedVerticalLines(svg);
+    }
+  }
+
+  return {
+    host,
+    width: host.getWidth(),
+    height: MIDGARD_STAFF_HEIGHT,
+    voices: allVoices,
+    noteById,
+  };
+}

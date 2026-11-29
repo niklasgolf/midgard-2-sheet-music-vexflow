@@ -170,7 +170,8 @@ function buildNotesFromContent(
   return { notes, items };
 }
 
-function makeVoiceFromSpec(
+/** Build one EasyScore voice from a stored Song voice spec (shared with Special Staff). */
+export function makeVoiceFromSpec(
   factory: Factory,
   score: Score,
   spec: SerializableVoiceSpec,
