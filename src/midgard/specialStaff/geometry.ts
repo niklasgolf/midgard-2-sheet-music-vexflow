@@ -32,7 +32,7 @@ export const MIDGARD_STAFF_HEIGHT =
   (3 * 9 + 2 * 3) * MIDGARD_SPACE + MIDGARD_STROKE;
 
 /** Shaded side margin width (native units; not scaled with measure width). */
-export const MIDGARD_MARGIN_WIDTH = 28;
+export const MIDGARD_MARGIN_WIDTH = 6;
 
 export const MIDGARD_PINK = '#FEEFEE';
 export const MIDGARD_BLUE = '#ECF3FD';

@@ -1,6 +1,6 @@
 /**
- * midGard Sheet Music v2 — Phase F3.2
- * Three-column workspace: Special Staff M0–M1 · traditional sheet · Musical Data Inspector.
+ * midGard Sheet Music v2 — Phase F4.1
+ * Three-column workspace: Special Staff first row · traditional sheet · Musical Data Inspector.
  */
 
 import './style.css';
@@ -59,6 +59,9 @@ import {
   midgardGroupLines,
   midgardNoteY,
   pitchesEnharmonicEqual,
+  annotationEffectiveBox,
+  rectOverlapsColoredGroup,
+  specialStaffRowMeasures,
 } from './midgard/specialStaff';
 
 /**
@@ -1133,15 +1136,18 @@ async function renderSong(
       : 'ok: visible Verification panel removed from the pianist interface'
   );
 
-  // midGard Special Staff (F3.2) — traditional spacing + symbol sizes; reserved margins.
+  // midGard Special Staff (F4) — first musical row; text in white zones; no temporary title.
   const specialStaffEl = workspace.querySelector('.special-staff-panel');
-  const specialTitle = specialStaffEl?.querySelector('.special-staff-title')?.textContent?.trim();
+  const specialTitle = specialStaffEl?.querySelector('.special-staff-title');
   const specialMeasures = specialStaffEl?.querySelectorAll('.special-staff-measure') ?? [];
   const specialSvgs = specialStaffEl?.querySelectorAll('.special-staff-measure > svg.special-staff-svg') ?? [];
+  const expectedSpecialRow = specialStaffRowMeasures(song);
   results.push(
-    specialStaffEl && specialTitle === 'midGard Special Staff'
-      ? 'ok: midGard Special Staff panel mounted left of sheet music'
-      : 'fail: midGard Special Staff panel missing or mistitled'
+    specialStaffEl && !specialTitle
+      ? 'ok: midGard Special Staff panel mounted without temporary title'
+      : specialTitle
+        ? 'fail: temporary Special Staff title still present'
+        : 'fail: midGard Special Staff panel missing'
   );
   results.push(
     workspace.firstElementChild === specialStaffEl
@@ -1149,15 +1155,24 @@ async function renderSong(
       : 'fail: Special Staff is not the leftmost workspace column'
   );
   results.push(
-    specialMeasures.length === 2 && specialSvgs.length === 2
-      ? 'ok: midGard Special Staff has exactly two measure DIVs and two SVG roots'
-      : `fail: Special Staff measures=${specialMeasures.length} svgs=${specialSvgs.length}`
+    specialMeasures.length === expectedSpecialRow.length &&
+      specialSvgs.length === expectedSpecialRow.length
+      ? `ok: midGard Special Staff has ${expectedSpecialRow.length} measure DIVs and SVG roots (first row)`
+      : `fail: Special Staff measures=${specialMeasures.length} svgs=${specialSvgs.length} expected=${expectedSpecialRow.length}`
+  );
+  const specialOrder = [...specialMeasures]
+    .map((el) => el.getAttribute('data-special-measure'))
+    .join(',');
+  results.push(
+    specialOrder === expectedSpecialRow.join(',')
+      ? `ok: Special Staff measure order is ${specialOrder}`
+      : `fail: Special Staff order ${specialOrder} vs ${expectedSpecialRow.join(',')}`
   );
   results.push(
-    specialMeasures[0]?.getAttribute('data-special-measure') === '0' &&
-      specialMeasures[1]?.getAttribute('data-special-measure') === '1'
-      ? 'ok: Special Staff measure order is M0 then M1'
-      : 'fail: Special Staff measure data-special-measure order wrong'
+    specialStaffEl?.querySelector('.special-staff-measures') &&
+      getComputedStyle(specialStaffEl.querySelector('.special-staff-measures')!).flexWrap === 'nowrap'
+      ? 'ok: Special Staff measures stay on one continuous horizontal row'
+      : 'fail: Special Staff measures row wrapping unexpected'
   );
 
   results.push(
@@ -1200,23 +1215,46 @@ async function renderSong(
 
   const m0Svg = specialSvgs[0] as SVGSVGElement | undefined;
   const m1Svg = specialSvgs[1] as SVGSVGElement | undefined;
-  if (m0Svg && m1Svg) {
-    const m0H = Number(m0Svg.getAttribute('height'));
-    const m1H = Number(m1Svg.getAttribute('height'));
+  if (m0Svg && specialSvgs.length === expectedSpecialRow.length) {
+    const heights = [...specialSvgs].map((s) => Number((s as SVGSVGElement).getAttribute('height')));
+    const heightUniform = heights.every((h) => Math.abs(h - heights[0]!) < 0.01);
     results.push(
-      Math.abs(m0H - MIDGARD_STAFF_HEIGHT) < 0.01 && Math.abs(m1H - MIDGARD_STAFF_HEIGHT) < 0.01
-        ? `ok: Special Staff SVG heights are native ${MIDGARD_STAFF_HEIGHT}`
-        : `fail: Special Staff heights m0=${m0H} m1=${m1H}`
+      heightUniform && heights[0]! >= MIDGARD_STAFF_HEIGHT - 0.01
+        ? `ok: Special Staff row SVG heights aligned at ${heights[0]} (staff ${MIDGARD_STAFF_HEIGHT} + pads)`
+        : `fail: Special Staff heights uneven or short: ${heights.join(',')}`
     );
     results.push(
-      m0Svg.querySelectorAll('[data-midgard-line="true"]').length === 24 &&
-        m1Svg.querySelectorAll('[data-midgard-line="true"]').length === 24
+      [...specialSvgs].every(
+        (s) => (s as SVGSVGElement).querySelectorAll('[data-midgard-line="true"]').length === 24
+      )
         ? 'ok: each Special Staff measure has exactly 24 horizontal rules'
         : 'fail: Special Staff horizontal rule count wrong'
     );
 
+    // Colored groups share the same absolute Y after optional content-shift pad.
+    const groupTopsPerMeasure = [...specialSvgs].map((s) => {
+      const svg = s as SVGSVGElement;
+      const shiftG = svg.querySelector('[data-midgard-content-shift]');
+      const shiftY = shiftG
+        ? Number(/translate\(\s*0[,\s]+([\d.\-]+)/.exec(shiftG.getAttribute('transform') ?? '')?.[1] ?? 0)
+        : 0;
+      const ys = [...svg.querySelectorAll('[data-midgard-line="true"]')]
+        .slice(0, 4)
+        .map((l) => Number(l.getAttribute('y1')) + shiftY);
+      return ys[0];
+    });
+    const topsAligned = groupTopsPerMeasure.every(
+      (y) => y !== undefined && Math.abs(y - groupTopsPerMeasure[0]!) < 0.5
+    );
+    results.push(
+      topsAligned
+        ? 'ok: Special Staff colored groups align across measure boundaries'
+        : `fail: Special Staff group tops ${groupTopsPerMeasure.join(',')}`
+    );
+
     let verticalStaffLines = 0;
-    for (const svg of [m0Svg, m1Svg]) {
+    for (const s of specialSvgs) {
+      const svg = s as SVGSVGElement;
       for (const line of svg.querySelectorAll('line')) {
         if (line.getAttribute('data-midgard-line') === 'true') continue;
         if (line.getAttribute('data-ledger') === 'midgard') continue;
@@ -1233,10 +1271,9 @@ async function renderSong(
         : `fail: Special Staff still has ${verticalStaffLines} vertical line(s)`
     );
 
-    for (const [label, svg] of [
-      ['M0', m0Svg],
-      ['M1', m1Svg],
-    ] as const) {
+    for (const s of specialSvgs) {
+      const svg = s as SVGSVGElement;
+      const label = `M${svg.parentElement?.getAttribute('data-special-measure') ?? '?'}`;
       const left = svg.querySelector('[data-margin="left"]');
       const right = svg.querySelector('[data-margin="right"]');
       const lw = left ? Number(left.getAttribute('width')) : NaN;
@@ -1265,14 +1302,151 @@ async function renderSong(
       }
     }
 
-    const m1Accidentals = m1Svg.querySelectorAll('.vf-accidental, [class*="accidental"]').length;
+    if (m1Svg) {
+      const m1Accidentals = m1Svg.querySelectorAll('.vf-accidental, [class*="accidental"]').length;
+      results.push(
+        m1Accidentals === 0
+          ? 'ok: Measure 1 ordinary notes display no accidental symbols'
+          : `fail: Measure 1 still shows ${m1Accidentals} accidental glyph(s)`
+      );
+    }
+
+    // Text placement: placed annotations must not overlap colored groups.
+    // Use effective boxes (getBBox ignores the element's own translate).
+    let textInColor = 0;
+    let textChecked = 0;
+    for (const s of specialSvgs) {
+      const svg = s as SVGSVGElement;
+      const n = Number(svg.parentElement?.getAttribute('data-special-measure'));
+      if (n === 0) continue; // M0 time signature may sit on colored bands
+      for (const g of svg.querySelectorAll('[data-midgard-text-placed="true"]')) {
+        textChecked++;
+        const box = annotationEffectiveBox(g);
+        if (box && rectOverlapsColoredGroup(box)) textInColor++;
+      }
+    }
     results.push(
-      m1Accidentals === 0
-        ? 'ok: Measure 1 ordinary notes display no accidental symbols'
-        : `fail: Measure 1 still shows ${m1Accidentals} accidental glyph(s)`
+      textChecked === 0
+        ? 'ok: Special Staff text-placement ran (no ordinary annotations in first row, or none flagged)'
+        : textInColor === 0
+          ? `ok: ${textChecked} placed Special Staff text annotation(s) clear of colored groups`
+          : `fail: ${textInColor}/${textChecked} Special Staff text annotation(s) still overlap colored groups`
     );
+
+    const conflicts = workspace.querySelector('.special-staff-panel')
+      ? (window as unknown as { __midgardSpecialTextConflicts?: unknown[] }).__midgardSpecialTextConflicts
+      : undefined;
+    if (Array.isArray(conflicts) && conflicts.length > 0) {
+      results.push(
+        `fail: Special Staff text-placement reported ${conflicts.length} unresolved conflict(s)`
+      );
+    } else {
+      results.push('ok: Special Staff text-placement reported no unresolved conflicts');
+    }
+
+    // F4.1 — margin width, ossia below staff, no cropped ink.
+    results.push(
+      MIDGARD_MARGIN_WIDTH === 6
+        ? 'ok: Special Staff shaded margin constant is 6 native units'
+        : `fail: Special Staff margin constant is ${MIDGARD_MARGIN_WIDTH}, expected 6`
+    );
+
+    const m3Svg = [...specialSvgs].find(
+      (s) => (s as SVGSVGElement).parentElement?.getAttribute('data-special-measure') === '3'
+    ) as SVGSVGElement | undefined;
+    if (m3Svg) {
+      const ossia = m3Svg.querySelector('g[data-midgard-ossia-below="true"]') as SVGGraphicsElement | null;
+      if (!ossia) {
+        results.push('fail: Measure 3 Special Staff ossia group missing');
+      } else {
+        const shiftG = m3Svg.querySelector('[data-midgard-content-shift]');
+        const shiftY = shiftG
+          ? Number(
+              /translate\(\s*0[,\s]+([\d.\-]+)/.exec(shiftG.getAttribute('transform') ?? '')?.[1] ?? 0
+            )
+          : 0;
+        const lowestLine = midgardGroupLines(5)[3]! + shiftY;
+        const transform = ossia.getAttribute('transform') ?? '';
+        const scale = Number(/scale\(\s*([\d.\-]+)/i.exec(transform)?.[1] ?? 1);
+        const ty = Number(/translate\(\s*([\d.\-]+)[,\s]+([\d.\-]+)/i.exec(transform)?.[2] ?? 0);
+        // Tight ink from child glyph baselines (avoid inflated group getBBox).
+        let localTop = Infinity;
+        for (const text of ossia.querySelectorAll('text')) {
+          const y = Number(text.getAttribute('y'));
+          const fs = parseFloat(text.getAttribute('font-size') || '21');
+          if (Number.isFinite(y)) localTop = Math.min(localTop, y - fs * 0.5);
+        }
+        const ossiaTop = localTop * scale + ty + shiftY;
+        const belowPad = m3Svg.querySelector('[data-midgard-pad="below"]');
+        const wrap = m3Svg.querySelector('[data-midgard-content-shift]');
+        const padBehind =
+          !!belowPad &&
+          !!wrap &&
+          [...m3Svg.children].indexOf(belowPad) < [...m3Svg.children].indexOf(wrap);
+        results.push(
+          Number.isFinite(ossiaTop) && ossiaTop >= lowestLine - 0.5 && padBehind
+            ? `ok: Measure 3 ossia visible below staff (top=${ossiaTop.toFixed(1)}, line=${lowestLine.toFixed(1)})`
+            : `fail: Measure 3 ossia top=${ossiaTop.toFixed(1)} vs line ${lowestLine.toFixed(1)} padBehind=${padBehind}`
+        );
+      }
+    }
+
+    // Noteheads stay inside the SVG using baseline y ± half glyph (not em-box).
+    let cropFails = 0;
+    for (const s of specialSvgs) {
+      const svg = s as SVGSVGElement;
+      const h = Number(svg.getAttribute('height')) || 0;
+      const shiftG = svg.querySelector('[data-midgard-content-shift]');
+      const shiftY = shiftG
+        ? Number(
+            /translate\(\s*0[,\s]+([\d.\-]+)/.exec(shiftG.getAttribute('transform') ?? '')?.[1] ?? 0
+          )
+        : 0;
+      for (const el of svg.querySelectorAll('.vf-notehead text, [data-ledger="midgard"]')) {
+        if (!(el instanceof SVGGraphicsElement)) continue;
+        const yAttr = Number(el.getAttribute('y') ?? el.getAttribute('y1'));
+        if (!Number.isFinite(yAttr)) continue;
+        const screenY = yAttr + shiftY;
+        if (screenY < -1 || screenY > h + 1) cropFails++;
+      }
+      const below = svg.querySelector('[data-midgard-pad="below"]');
+      const wrap = svg.querySelector('[data-midgard-content-shift]');
+      if (below && wrap && [...svg.children].indexOf(below) > [...svg.children].indexOf(wrap)) {
+        cropFails += 100; // pad painted over content
+      }
+    }
+    results.push(
+      cropFails === 0
+        ? 'ok: Special Staff noteheads / ledgers stay inside SVG; pad rects behind content'
+        : `fail: ${cropFails} Special Staff crop / paint-order issue(s)`
+    );
+
+    // M0: time signature vertically centered on F-clef.
+    const m0SvgCheck = specialSvgs[0] as SVGSVGElement | undefined;
+    if (m0SvgCheck) {
+      const ts = m0SvgCheck.querySelector('.vf-timesignature') as SVGGraphicsElement | null;
+      const clefs = [...m0SvgCheck.querySelectorAll('.vf-clef')] as SVGGraphicsElement[];
+      if (ts && clefs.length >= 2) {
+        try {
+          const tsMid = ts.getBBox().y + ts.getBBox().height / 2;
+          const fMid = Math.max(
+            ...clefs.map((c) => {
+              const b = c.getBBox();
+              return b.y + b.height / 2;
+            })
+          );
+          results.push(
+            Math.abs(tsMid - fMid) < 2
+              ? `ok: Measure 0 time signature centered on F-clef (mid=${tsMid.toFixed(1)})`
+              : `fail: Measure 0 time mid=${tsMid.toFixed(1)} vs F-clef mid=${fMid.toFixed(1)}`
+          );
+        } catch {
+          results.push('fail: Measure 0 time/clef bbox unreadable');
+        }
+      }
+    }
   } else {
-    results.push('fail: Special Staff M0/M1 SVG roots missing for detail checks');
+    results.push('fail: Special Staff SVG roots missing for detail checks');
   }
 
   results.push(
@@ -1539,10 +1713,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase F3.2 — midGard Special Staff shares traditional symbol sizes and line spacing.
-        Sheet music remains dimensionally authoritative.
+        Phase F4.1 — narrower margins, ossia below the staff, no cropped musical ink.
+        Traditional sheet music and Data Inspector unchanged.
       </p>
-      <span class="phase-badge">Phase F3.2 · Special Staff M0–M1 · Traditional M0–M24</span>
+      <span class="phase-badge">Phase F4.1 · Special Staff M0–M6 · Traditional M0–M24</span>
     </header>
     <div id="library"></div>
     <div id="workspace" class="workspace" aria-label="Special Staff, sheet music, and musical data inspector"></div>

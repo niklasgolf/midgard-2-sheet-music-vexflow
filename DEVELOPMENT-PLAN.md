@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase F3.2 complete — Special Staff shares traditional symbol sizes and line spacing.  
+**Status:** Phase F4.1 complete — narrower margins, ossia below staff, no cropped ink.  
 **Date:** 2026-11-29  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -19,7 +19,9 @@
 **Phase F2 detail:** See `PHASE-F2-REPORT.md`  
 **Phase F3 detail:** See `PHASE-F3-REPORT.md`  
 **Phase F3.1 detail:** See `PHASE-F3.1-REPORT.md`  
-**Phase F3.2 detail:** See `PHASE-F3.2-REPORT.md`
+**Phase F3.2 detail:** See `PHASE-F3.2-REPORT.md`  
+**Phase F4 detail:** See `PHASE-F4-REPORT.md`  
+**Phase F4.1 detail:** See `PHASE-F4.1-REPORT.md`
 
 ---
 
@@ -505,7 +507,9 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **F3** | Engrave Special Staff M0–M1 (chromatic pitch, shared Song, hand colors) | **Done** — see `PHASE-F3-REPORT.md` |
 | **F3.1** | Reserved 28-unit margins; remove vertical chrome; compact M0/M1 widths | **Done** — see `PHASE-F3.1-REPORT.md` |
 | **F3.2** | Unify symbol sizes + derive midGard spacing from `Tables.STAVE_LINE_DISTANCE` | **Done** — see `PHASE-F3.2-REPORT.md` |
-| F4+ | Further Special Staff measures / mathematical time / hand distinction (later) | Not started |
+| **F4** | First Special Staff row (M0–M6); remove title; white-space text placement | **Done** — see `PHASE-F4-REPORT.md` |
+| **F4.1** | Margins 6; ossia below staff; general no-crop row padding | **Done** — see `PHASE-F4.1-REPORT.md` |
+| F5+ | Further Special Staff rows / mathematical time / hand distinction (later) | Not started |
 
 ### Phase D — Deferred (explicitly later)
 
@@ -565,14 +569,16 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase F3** — Special Staff musical engraving (Ballade M0–M1)  
 - [x] **Phase F3.1** — Reserved margins; no vertical chrome; compact widths  
 - [x] **Phase F3.2** — Shared traditional symbol sizes; midGard spacing from `Tables.STAVE_LINE_DISTANCE`  
+- [x] **Phase F4** — First Special Staff row (M0–M6); title removed; intelligent text placement  
+- [x] **Phase F4.1** — Margins 6; ossia below staff; general no-crop row padding  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **F3.2** is ready for visual review.  
-Confirm Special Staff noteheads/clefs/accidentals/time signature match traditional size, four-line groups match traditional lines 1–4 span (30), and chromatic layout / margins / M0→M1 join remain correct.
+Phase **F4.1** is ready for visual review.  
+Confirm narrower shaded joins (6+6), Measure 3 ossia entirely below the staff, and no cropped low/high notes, with colored groups still aligned across M0–M6.
 
 ---
 

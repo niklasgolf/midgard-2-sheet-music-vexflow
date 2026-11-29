@@ -187,6 +187,142 @@ export function inkRespectsMargins(ink: InkBounds, measureWidth: number, epsilon
   return leftOk && rightOk;
 }
 
+/**
+ * Tight vertical span for a glyph `<text>`. SMuFL/Bravura getBBox em-boxes are
+ * ~160px tall and must not drive row padding — use the baseline `y` ± a fraction
+ * of font-size instead.
+ */
+function tightTextSpan(el: Element): { y0: number; y1: number } | null {
+  if (!(el instanceof SVGGraphicsElement) || el.tagName.toLowerCase() !== 'text') return null;
+  const yAttr = Number(el.getAttribute('y'));
+  const fsRaw = el.getAttribute('font-size');
+  const fs = fsRaw ? parseFloat(fsRaw) : 30;
+  const half = Math.max(5, (Number.isFinite(fs) ? fs : 30) * 0.45);
+  if (Number.isFinite(yAttr)) {
+    return { y0: yAttr - half, y1: yAttr + half };
+  }
+  try {
+    const bb = el.getBBox();
+    // Fall back to a capped box around the bbox center.
+    const mid = bb.y + bb.height / 2;
+    const h = Math.min(bb.height, half * 2);
+    return { y0: mid - h / 2, y1: mid + h / 2 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * How far musical / annotation ink extends above y=0 or below staffHeight
+ * in content coordinates (before row pad wrap). Used to keep notes, stems,
+ * ledgers, ossias, and text fully visible with shared row padding.
+ */
+export function measureContentVerticalOverflow(
+  svg: SVGSVGElement,
+  staffHeight = MIDGARD_STAFF_HEIGHT,
+  clearance = 4
+): { topPad: number; bottomPad: number } {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let found = false;
+
+  const absorbSpan = (y0: number, y1: number) => {
+    if (!Number.isFinite(y0) || !Number.isFinite(y1)) return;
+    found = true;
+    minY = Math.min(minY, y0);
+    maxY = Math.max(maxY, y1);
+  };
+
+  // Placed annotations (translate-only dy).
+  for (const el of svg.querySelectorAll('[data-midgard-text-placed="true"]')) {
+    if (!(el instanceof SVGGraphicsElement)) continue;
+    const dy = Number(el.getAttribute('data-midgard-text-dy') ?? 0);
+    const text = el.querySelector('text') ?? (el.tagName.toLowerCase() === 'text' ? el : null);
+    if (text) {
+      const span = tightTextSpan(text);
+      if (span) {
+        absorbSpan(span.y0 + dy, span.y1 + dy);
+        continue;
+      }
+    }
+    try {
+      const bb = el.getBBox();
+      const h = Math.min(bb.height, 24);
+      absorbSpan(bb.y + dy, bb.y + dy + h);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // Relocated ossia: use child glyph baselines under scale+translate.
+  for (const g of svg.querySelectorAll('[data-midgard-ossia-below="true"]')) {
+    if (!(g instanceof SVGGraphicsElement)) continue;
+    const transform = g.getAttribute('transform') ?? '';
+    const scaleM = /scale\(\s*([\d.\-]+)/i.exec(transform);
+    const tyM = /translate\(\s*([\d.\-]+)[,\s]+([\d.\-]+)/i.exec(transform);
+    const scale = scaleM ? Number(scaleM[1]) : 1;
+    const ty = tyM ? Number(tyM[2]) : 0;
+    let localMin = Infinity;
+    let localMax = -Infinity;
+    for (const text of g.querySelectorAll('text')) {
+      const span = tightTextSpan(text);
+      if (!span) continue;
+      localMin = Math.min(localMin, span.y0);
+      localMax = Math.max(localMax, span.y1);
+    }
+    for (const path of g.querySelectorAll('path')) {
+      try {
+        const bb = (path as SVGGraphicsElement).getBBox();
+        if (bb.height > 0) {
+          localMin = Math.min(localMin, bb.y);
+          localMax = Math.max(localMax, bb.y + bb.height);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    if (Number.isFinite(localMin) && Number.isFinite(localMax)) {
+      absorbSpan(localMin * scale + ty, localMax * scale + ty);
+    }
+  }
+
+  // Noteheads / clefs / accidentals / flags — tight text spans.
+  for (const text of svg.querySelectorAll('text')) {
+    if (text.closest('[data-midgard-text-placed],[data-midgard-ossia-below]')) continue;
+    if (text.closest('[data-midgard-paper],[data-midgard-band],[data-margin],[data-midgard-line]')) {
+      continue;
+    }
+    const span = tightTextSpan(text);
+    if (span) absorbSpan(span.y0, span.y1);
+  }
+
+  // Stems, beams, ledgers — geometric boxes (already tight).
+  for (const el of svg.querySelectorAll('path, line[data-ledger], ellipse, circle')) {
+    if (!(el instanceof SVGGraphicsElement)) continue;
+    if (el.closest('[data-midgard-ossia-below]')) continue;
+    if (el.closest('[data-midgard-paper],[data-midgard-band],[data-margin],[data-midgard-line]')) {
+      continue;
+    }
+    const opacity = el.getAttribute('opacity');
+    if (opacity === '0') continue;
+    try {
+      const bb = el.getBBox();
+      if (!(bb.width > 0 || bb.height > 0)) continue;
+      const svgW = Number(svg.getAttribute('width')) || 0;
+      if (svgW > 0 && bb.width >= svgW - 1 && bb.height > staffHeight * 0.5) continue;
+      absorbSpan(bb.y, bb.y + bb.height);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (!found) return { topPad: 0, bottomPad: 0 };
+  return {
+    topPad: Math.max(0, Math.ceil(-minY + clearance)),
+    bottomPad: Math.max(0, Math.ceil(maxY - staffHeight + clearance)),
+  };
+}
+
 /** Remove vertical chrome lines and invisible VF pointer rects from a midGard SVG. */
 export function stripUnwantedVerticalLines(svg: SVGSVGElement): number {
   let removed = 0;

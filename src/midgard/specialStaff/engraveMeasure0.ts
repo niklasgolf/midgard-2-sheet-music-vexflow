@@ -1,6 +1,6 @@
 /**
  * midGard Special Staff — Measure 0 (signatures once on the unified chromatic staff).
- * Phase F3.1: reserved 28-unit margins, no vertical chrome, compact content width.
+ * Reserved shaded margins (MIDGARD_MARGIN_WIDTH), no vertical chrome, compact content width.
  */
 
 import {
@@ -51,7 +51,6 @@ export const MIDGARD_AB_FLAT_MIDIS = [70, 75, 68, 73] as const;
 
 const INTRO_GAP_AFTER_CLEF = 8;
 const INTRO_GAP_AFTER_FLAT = 4;
-const INTRO_GAP_BEFORE_TIME = 10;
 const INTRO_INNER_PAD = 4;
 
 function drawFlat(ctx: SVGContext, x: number, midi: number): number {
@@ -97,6 +96,12 @@ function drawAnchoredClef(
   return clef;
 }
 
+/**
+ * General midGard Measure 0 intro layout:
+ *   G-clef @ G4 + key signature beside it (upper).
+ *   F-clef @ F3 + time signature to its right, vertically centered on the F-clef.
+ * Key and time appear once each.
+ */
 function drawIntroSymbols(
   ctx: SVGContext,
   timeSignature: string,
@@ -105,15 +110,23 @@ function drawIntroSymbols(
   const clefX = contentLeft;
   const gClef = drawAnchoredClef(ctx, 'treble', clefX, midgardNoteY(MIDI_G4));
   const fClef = drawAnchoredClef(ctx, 'bass', clefX, midgardNoteY(MIDI_F3));
-  let x = clefX + Math.max(gClef.getWidth(), fClef.getWidth()) + INTRO_GAP_AFTER_CLEF;
+  const afterClefX =
+    clefX + Math.max(gClef.getWidth(), fClef.getWidth()) + INTRO_GAP_AFTER_CLEF;
 
+  // Key signature beside the G-clef (unchanged pitch positions).
+  let keyX = afterClefX;
   for (const midi of MIDGARD_AB_FLAT_MIDIS) {
-    const w = drawFlat(ctx, x, midi);
-    x += w + INTRO_GAP_AFTER_FLAT;
+    const w = drawFlat(ctx, keyX, midi);
+    keyX += w + INTRO_GAP_AFTER_FLAT;
   }
-  x += INTRO_GAP_BEFORE_TIME - INTRO_GAP_AFTER_FLAT;
+  const keyRight = keyX - INTRO_GAP_AFTER_FLAT;
 
-  const timeGeom = new Stave(x, 0, 80, {
+  // Time signature to the right of the F-clef, centered vertically on F3.
+  // TimeSignature maps numerator/denominator via stave lines; line 2 is the
+  // visual middle of a 5-line stack → place that line on the F-clef anchor.
+  const timeX = afterClefX;
+  const fAnchorY = midgardNoteY(MIDI_F3);
+  const timeGeom = new Stave(timeX, 0, 80, {
     leftBar: false,
     rightBar: false,
     numLines: 5,
@@ -126,13 +139,13 @@ function drawIntroSymbols(
   timeGeom.draw = () => {
     timeGeom.setRendered();
   };
-  const tsTop = midgardNoteY(69);
+  const tsTop = fAnchorY - Tables.STAVE_LINE_DISTANCE; // so getYForLine(2) === fAnchorY
   timeGeom.getYForLine = (line: number): number =>
     tsTop + (line - 1) * Tables.STAVE_LINE_DISTANCE;
 
   const timeSig = new TimeSignature(timeSignature);
   timeSig.setStave(timeGeom);
-  timeSig.setX(x);
+  timeSig.setX(timeX);
   timeSig.setStyle({ fillStyle: SPECIAL_STAFF_INTRO_COLOR, strokeStyle: SPECIAL_STAFF_INTRO_COLOR });
   timeSig.setContext(ctx);
   timeSig.draw();
@@ -140,7 +153,7 @@ function drawIntroSymbols(
   return {
     gClef,
     fClef,
-    contentRight: x + timeSig.getWidth(),
+    contentRight: Math.max(keyRight, timeX + timeSig.getWidth()),
   };
 }
 
@@ -166,6 +179,8 @@ export function engraveMidgardMeasure0(
   svg.classList.add('special-staff-svg');
   svg.setAttribute('data-notation', 'midgard');
   svg.style.stroke = 'none';
+  svg.style.overflow = 'visible';
+  svg.setAttribute('overflow', 'visible');
 
   // Pass 1 — draw intro on a temporary wide canvas to measure ink.
   ctx.clear();

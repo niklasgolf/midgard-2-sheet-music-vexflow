@@ -30,6 +30,7 @@
 
 html {
   background: var(--page-navy);
+  overflow-x: auto;
 }
 
 body {
@@ -39,6 +40,7 @@ body {
   display: flex;
   justify-content: center;
   align-items: stretch;
+  overflow-x: auto;
 }
 
 /* Prefer safe centering so overflow does not clip the left edge. */
@@ -124,16 +126,6 @@ header p {
   border-radius: 10px;
 }
 
-.special-staff-title {
-  margin: 0 0 0.65rem;
-  font-family: var(--sans);
-  font-size: 0.95rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-  color: var(--accent);
-}
-
 /* ONE MEASURE = ONE DIV = ONE SVG — natural size, staff lines abut. */
 .special-staff-measures {
   display: flex;
@@ -153,6 +145,7 @@ header p {
   padding: 0;
   line-height: 0;
   background: #ffffff;
+  overflow: visible;
 }
 
 .special-staff-measure > .special-staff-svg,
@@ -162,6 +155,7 @@ header p {
   width: auto;
   height: auto;
   max-width: none;
+  overflow: visible;
 }
 
 .workspace-music-stack {

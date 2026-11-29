@@ -1,6 +1,6 @@
 /**
- * midGard Special Staff — Measure 1 (both hands on one chromatic staff).
- * Phase F3.1: reserved margins, no VF stave chrome, content-derived width.
+ * midGard Special Staff — ordinary measures (both hands on one chromatic staff).
+ * Phase F4: any ordinary measure in the first musical row; text placed into white zones.
  */
 
 import {
@@ -20,6 +20,7 @@ import { collectNoteById } from '../engraving/noteIds';
 import {
   applyIntraMeasureSpans,
   applyPreFormatAttachments,
+  drawMeasureOssias,
   placeHairpinBaselines,
   placePedalBaselines,
   type MeasureDecorationContext,
@@ -48,22 +49,37 @@ import {
   stripUnwantedVerticalLines,
   widthFromInk,
 } from './staffChrome';
+import { relocateMidgardOssiasBelow } from './ossiaBelow';
+import {
+  placeSpecialStaffText,
+  type TextPlacementConflict,
+  type TextPlacementResult,
+} from './textPlacement';
 
-export interface EngraveMidgardMeasure1Options {
+export interface EngraveMidgardOrdinaryOptions {
   parent: HTMLElement;
   context: MeasureContext;
+  ordinaryMeasure: number;
   trebleMeasure: SerializableMeasureSpec;
   bassMeasure: SerializableMeasureSpec;
   composition?: SerializableCompositionSpec;
+  /** When false, skip text placement (row orchestrator may run it later). Default true. */
+  placeText?: boolean;
 }
 
-export interface EngraveMidgardMeasure1Result {
+export interface EngraveMidgardOrdinaryResult {
   host: MeasureHost;
   width: number;
   height: number;
   voices: Voice[];
   noteById: Map<string, Note>;
+  textPlacement: TextPlacementResult | null;
 }
+
+/** @deprecated Use EngraveMidgardOrdinaryOptions — kept for F3 call sites. */
+export type EngraveMidgardMeasure1Options = Omit<EngraveMidgardOrdinaryOptions, 'ordinaryMeasure'> & {
+  ordinaryMeasure?: number;
+};
 
 function stripAccidentals(note: StemmableNote): void {
   if (!isStaveNote(note)) return;
@@ -145,29 +161,30 @@ function drawMidgardLedgers(svg: SVGSVGElement, notes: StemmableNote[]): void {
 }
 
 /**
- * Engrave Measure 1 into one midGard SVG (RH + LH share the chromatic staff).
- * Single draw pass — Factory.draw() resets its queue unless retain is used, so we
- * format first, size from content + margins, then paint chrome and draw once.
+ * Engrave one ordinary measure into one midGard SVG (RH + LH share the chromatic staff).
  */
-export function engraveMidgardMeasure1(
-  options: EngraveMidgardMeasure1Options
-): EngraveMidgardMeasure1Result {
+export function engraveMidgardOrdinaryMeasure(
+  options: EngraveMidgardOrdinaryOptions
+): EngraveMidgardOrdinaryResult {
+  const ordinaryMeasure = options.ordinaryMeasure;
   const host = new MeasureHost({
     parent: options.parent,
-    measureNumber: 1,
+    measureNumber: ordinaryMeasure,
     width: 520,
     height: MIDGARD_STAFF_HEIGHT,
     className: 'special-staff-measure',
     background: MIDGARD_PAPER,
   });
-  host.element.dataset.specialMeasure = '1';
-  host.element.setAttribute('aria-label', 'midGard Special Staff measure 1');
+  host.element.dataset.specialMeasure = String(ordinaryMeasure);
+  host.element.setAttribute('aria-label', `midGard Special Staff measure ${ordinaryMeasure}`);
 
   const ctx = host.getContext() as SVGContext;
   const svg = host.getSvg();
   svg.classList.add('special-staff-svg');
   svg.setAttribute('data-notation', 'midgard');
   svg.style.stroke = 'none';
+  svg.style.overflow = 'visible';
+  svg.setAttribute('overflow', 'visible');
 
   const factory = new Factory({
     renderer: { elementId: null, width: 520, height: MIDGARD_STAFF_HEIGHT },
@@ -229,7 +246,7 @@ export function engraveMidgardMeasure1(
         factory,
         noteById,
         composition: options.composition,
-        ordinaryMeasure: 1,
+        ordinaryMeasure,
         key: options.context.key,
         staves: { treble: stave, bass: stave },
       }
@@ -241,7 +258,6 @@ export function engraveMidgardMeasure1(
     spanResult = applyIntraMeasureSpans(decorationCtx);
   }
 
-  // Format only — no draw yet (Factory.draw resets its queue afterward).
   ctx.clear();
   system.setContext(ctx).format();
   stave.setY(originY);
@@ -253,7 +269,6 @@ export function engraveMidgardMeasure1(
     placePedalBaselines(spanResult.pedals, { bass: stave });
   }
 
-  // Content band ends at system.x + system.width; add right reserved margin.
   let finalWidth = Math.ceil(MIDGARD_MARGIN_WIDTH + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4);
   host.resize(finalWidth, MIDGARD_STAFF_HEIGHT);
   ctx.clear();
@@ -263,17 +278,19 @@ export function engraveMidgardMeasure1(
 
   factory.draw({ retain: true });
   drawMidgardLedgers(svg, allNotes);
+  if (decorationCtx) {
+    drawMeasureOssias(decorationCtx, ctx);
+    relocateMidgardOssiasBelow(svg);
+  }
   for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
   for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
   stripUnwantedVerticalLines(svg);
 
-  // Tighten / expand from true ink bounding boxes (glyphs, stems, fingering).
   const ink = measureMusicalInk(svg);
   if (ink) {
     const needed = widthFromInk(ink, 4);
     const leftPad = Math.max(0, MIDGARD_MARGIN_WIDTH - ink.x);
     if (leftPad > 0.5 || needed > finalWidth + 0.5 || !inkRespectsMargins(ink, finalWidth)) {
-      // Shift music right if ink entered the left margin: bump system x and reformat.
       if (leftPad > 0.5) {
         system.setX(MIDGARD_MARGIN_WIDTH + Math.ceil(leftPad));
         system.format();
@@ -298,10 +315,19 @@ export function engraveMidgardMeasure1(
       }
       factory.draw({ retain: true });
       drawMidgardLedgers(svg, allNotes);
+      if (decorationCtx) {
+        drawMeasureOssias(decorationCtx, ctx);
+        relocateMidgardOssiasBelow(svg);
+      }
       for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
       for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
       stripUnwantedVerticalLines(svg);
     }
+  }
+
+  let textPlacement: TextPlacementResult | null = null;
+  if (options.placeText !== false) {
+    textPlacement = placeSpecialStaffText(svg, { measureNumber: ordinaryMeasure });
   }
 
   return {
@@ -310,5 +336,18 @@ export function engraveMidgardMeasure1(
     height: MIDGARD_STAFF_HEIGHT,
     voices: allVoices,
     noteById,
+    textPlacement,
   };
 }
+
+/** Engrave Measure 1 (compat wrapper). */
+export function engraveMidgardMeasure1(
+  options: EngraveMidgardMeasure1Options
+): EngraveMidgardOrdinaryResult {
+  return engraveMidgardOrdinaryMeasure({
+    ...options,
+    ordinaryMeasure: options.ordinaryMeasure ?? 1,
+  });
+}
+
+export type { TextPlacementConflict, TextPlacementResult };
