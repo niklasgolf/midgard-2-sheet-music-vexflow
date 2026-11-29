@@ -1,0 +1,136 @@
+/**
+ * midGard Special Staff ledger lines.
+ *
+ * Geometry (which ledgers, which Y): midGard chromatic rules.
+ * Rendering (stroke, length, order): VexFlow StaveNote.drawLedgerLines /
+ * getLedgerLines width math — same as traditional notation.
+ */
+
+import { isStaveNote, type NoteHead, type StaveNote, type StemmableNote } from '../engine';
+import { MIDGARD_SEMITONE, midgardNoteY } from './geometry';
+import { midiFromKey } from './pitch';
+import type { SpecialStaffHand } from './handColors';
+
+export type MidgardLedgerKind = 'none' | 'center' | 'pair';
+
+/**
+ * Within the normal six-group staff, only three chromatic pitch classes need ledgers:
+ *   C♯ / D♭ → one ledger through the notehead center
+ *   D       → one ledger above + one below (no center line)
+ *   D♯ / E♭ → one ledger through the notehead center
+ *
+ * Determined from sounding MIDI (enharmonics share a pitch class).
+ */
+export function midgardLedgerKind(midi: number): MidgardLedgerKind {
+  if (!Number.isInteger(midi) || midi < 0 || midi > 127) return 'none';
+  const pc = ((midi % 12) + 12) % 12;
+  if (pc === 1 || pc === 3) return 'center';
+  if (pc === 2) return 'pair';
+  return 'none';
+}
+
+/**
+ * Vertical ledger centers for one sounding pitch.
+ * Pair ledgers sit on the adjacent C♯ and D♯ chromatic positions.
+ */
+export function midgardLedgerYs(midi: number): number[] {
+  const kind = midgardLedgerKind(midi);
+  if (kind === 'none') return [];
+  const y = midgardNoteY(midi);
+  if (kind === 'center') return [y];
+  // D: above = D♯ position, below = C♯ position (same as ± one semitone).
+  return [y - MIDGARD_SEMITONE, y + MIDGARD_SEMITONE];
+}
+
+function midiForHead(note: StaveNote, headIndex: number, hand: SpecialStaffHand): number | null {
+  const raw = note.getAttribute(`data-midi-${headIndex}`);
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+  }
+  const key = note.keys[headIndex];
+  if (!key) return null;
+  const clef = hand === 'right' ? 'treble' : 'bass';
+  try {
+    return midiFromKey(key, clef);
+  } catch {
+    return null;
+  }
+}
+
+function handForNote(note: StaveNote): SpecialStaffHand {
+  // Color was applied as presentation style; prefer data attribute if present.
+  const attr = note.getAttribute('data-special-hand');
+  if (attr === 'left' || attr === 'right') return attr;
+  const fill = note.getStyle()?.fillStyle;
+  if (typeof fill === 'string' && fill.toLowerCase() === '#185c37') return 'left';
+  return 'right';
+}
+
+/**
+ * Build VF-compatible ledger segments for one StaveNote using midGard Y rules
+ * and traditional notehead span / strokePx padding (StaveNote.getLedgerLines).
+ */
+export function computeMidgardLedgerSegments(
+  note: StaveNote
+): { x: number; y: number; width: number }[] {
+  if (note.isRest()) return [];
+  const strokePx = note.renderOptions.strokePx ?? 3;
+  const hand = handForNote(note);
+  const heads = note.noteHeads;
+
+  // Group heads that require each ledger Y.
+  const byY = new Map<number, NoteHead[]>();
+  for (let i = 0; i < heads.length; i++) {
+    const head = heads[i]!;
+    const midi = midiForHead(note, i, hand);
+    if (midi === null) continue;
+    for (const y of midgardLedgerYs(midi)) {
+      // Quantize lightly to merge enharmonic / float noise.
+      const key = Math.round(y * 1000) / 1000;
+      const list = byY.get(key) ?? [];
+      list.push(head);
+      byY.set(key, list);
+    }
+  }
+
+  const beginX = note.getNoteHeadBeginX();
+  const lines: { x: number; y: number; width: number }[] = [];
+  for (const [yKey, yHeads] of byY) {
+    if (!yHeads.length) continue;
+    const left = Math.min(...yHeads.map((h) => h.getDisplacementX()));
+    const right = Math.max(...yHeads.map((h) => h.getDisplacementX() + h.getWidth()));
+    lines.push({
+      x: beginX + left - strokePx,
+      y: yKey,
+      width: right - left + 2 * strokePx,
+    });
+  }
+  return lines;
+}
+
+/**
+ * Install midGard ledger geometry on a note while keeping VexFlow's
+ * StaveNote.drawLedgerLines rendering (thickness, stroke, draw order).
+ *
+ * Stroke is forced to traditional black so hand-colored note styles do not
+ * tint the ledgers (drawWithStyle would otherwise leave a colored stroke).
+ */
+export function installMidgardLedgerDrawing(note: StemmableNote): void {
+  if (!isStaveNote(note)) return;
+  note.getLedgerLines = () => computeMidgardLedgerSegments(note);
+  // Match Stave.getDefaultLedgerLineStyle fallback (#444, lineWidth 2) so
+  // hand-colored note strokeStyle does not tint the ledgers.
+  note.setLedgerLineStyle({
+    lineWidth: 2,
+    strokeStyle: '#444',
+    fillStyle: '#444',
+  });
+  // Leave note.drawLedgerLines as the original VF implementation.
+}
+
+/** Tag the note with hand so ledger MIDI resolution stays reliable after coloring. */
+export function tagSpecialStaffHand(note: StemmableNote, hand: SpecialStaffHand): void {
+  if (!isStaveNote(note)) return;
+  note.setAttribute('data-special-hand', hand);
+}

@@ -110,19 +110,6 @@ export function midgardNoteY(midi: number): number {
 }
 
 /**
- * Short ledger Y centers for midGard gaps.
- * C → two ledgers; C♯/D♯ → one on the note; D → pair around the note.
- */
-export function midgardLedgerYs(midi: number): number[] {
-  const y = midgardNoteY(midi);
-  const pitchClass = midi % 12;
-  if (pitchClass === 0) return [y - MIDGARD_SEMITONE, y - 3 * MIDGARD_SEMITONE];
-  if (pitchClass === 1 || pitchClass === 3) return [y];
-  if (pitchClass === 2) return [y - MIDGARD_SEMITONE, y + MIDGARD_SEMITONE];
-  return [];
-}
-
-/**
  * VF StaveNote “line” for a MIDI pitch when the midGard stave uses:
  *   spacingBetweenLinesPx = MIDGARD_SEMITONE
  *   spaceAboveStaffLn = 0

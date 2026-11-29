@@ -1,5 +1,5 @@
 /**
- * midGard Sheet Music v2 — Phase F4.1
+ * midGard Sheet Music v2 — Phase F4.2
  * Three-column workspace: Special Staff first row · traditional sheet · Musical Data Inspector.
  */
 
@@ -54,12 +54,14 @@ import {
   MIDGARD_STAFF_HEIGHT,
   SPECIAL_STAFF_LEFT_HAND_COLOR,
   SPECIAL_STAFF_RIGHT_HAND_COLOR,
+  annotationEffectiveBox,
   inkRespectsMargins,
   measureMusicalInk,
   midgardGroupLines,
+  midgardLedgerKind,
+  midgardLedgerYs,
   midgardNoteY,
   pitchesEnharmonicEqual,
-  annotationEffectiveBox,
   rectOverlapsColoredGroup,
   specialStaffRowMeasures,
 } from './midgard/specialStaff';
@@ -1421,6 +1423,86 @@ async function renderSong(
         : `fail: ${cropFails} Special Staff crop / paint-order issue(s)`
     );
 
+    // F4.2 — midGard ledger pitch-class rules (all octaves / enharmonics).
+    {
+      const expected: Record<number, ReturnType<typeof midgardLedgerKind>> = {
+        0: 'none',
+        1: 'center',
+        2: 'pair',
+        3: 'center',
+        4: 'none',
+        5: 'none',
+        6: 'none',
+        7: 'none',
+        8: 'none',
+        9: 'none',
+        10: 'none',
+        11: 'none',
+      };
+      let kindOk = true;
+      let yOk = true;
+      for (let pc = 0; pc < 12; pc++) {
+        for (const oct of [2, 3, 4, 5]) {
+          // Scientific pitch: C4 = 60 = 12*(4+1)+0.
+          const m = 12 * (oct + 1) + pc;
+          if (m < 0 || m > 127) continue;
+          if (midgardLedgerKind(m) !== expected[pc]) kindOk = false;
+          const ys = midgardLedgerYs(m);
+          if (expected[pc] === 'none' && ys.length !== 0) yOk = false;
+          if (expected[pc] === 'center') {
+            if (ys.length !== 1 || Math.abs(ys[0]! - midgardNoteY(m)) > 0.01) yOk = false;
+          }
+          if (expected[pc] === 'pair') {
+            if (
+              ys.length !== 2 ||
+              Math.abs(ys[0]! - (midgardNoteY(m) - MIDGARD_SEMITONE)) > 0.01 ||
+              Math.abs(ys[1]! - (midgardNoteY(m) + MIDGARD_SEMITONE)) > 0.01
+            ) {
+              yOk = false;
+            }
+          }
+        }
+      }
+      // Enharmonics share MIDI: C♯4/D♭4 = 61; D♯4/E♭4 = 63.
+      results.push(
+        kindOk && yOk && midgardLedgerKind(61) === 'center' && midgardLedgerKind(63) === 'center'
+          ? 'ok: midGard ledger rules cover all 12 pitch classes / enharmonics / octaves'
+          : 'fail: midGard ledger pitch-class rules incorrect'
+      );
+
+      // No legacy thin gray DOM ledgers; VF paths use stroke-width 2.
+      let legacyGray = 0;
+      let vfLedgerStrokes = 0;
+      for (const s of specialSvgs) {
+        const svg = s as SVGSVGElement;
+        legacyGray += svg.querySelectorAll('[data-ledger="midgard"]').length;
+        for (const path of svg.querySelectorAll('path')) {
+          const sw = path.getAttribute('stroke-width') || path.style.strokeWidth;
+          const stroke = path.getAttribute('stroke') || '';
+          // VF ledger strokes are short horizontal paths with lineWidth 2.
+          if (sw === '2' || sw === '2px') {
+            try {
+              const bb = (path as SVGGraphicsElement).getBBox();
+              if (bb.height <= 3 && bb.width > 8 && bb.width < 40) vfLedgerStrokes++;
+            } catch {
+              /* ignore */
+            }
+          }
+          void stroke;
+        }
+      }
+      results.push(
+        legacyGray === 0
+          ? 'ok: Special Staff no longer uses custom gray data-ledger lines'
+          : `fail: ${legacyGray} legacy midGard DOM ledger line(s) remain`
+      );
+      results.push(
+        vfLedgerStrokes > 0
+          ? `ok: Special Staff draws VF-style ledger strokes (count≈${vfLedgerStrokes})`
+          : 'fail: no VF-style ledger strokes detected on Special Staff'
+      );
+    }
+
     // M0: time signature vertically centered on F-clef.
     const m0SvgCheck = specialSvgs[0] as SVGSVGElement | undefined;
     if (m0SvgCheck) {
@@ -1713,10 +1795,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase F4.1 — narrower margins, ossia below the staff, no cropped musical ink.
+        Phase F4.2 — VexFlow ledger-line rendering with midGard chromatic ledger rules.
         Traditional sheet music and Data Inspector unchanged.
       </p>
-      <span class="phase-badge">Phase F4.1 · Special Staff M0–M6 · Traditional M0–M24</span>
+      <span class="phase-badge">Phase F4.2 · Special Staff M0–M6 · Traditional M0–M24</span>
     </header>
     <div id="library"></div>
     <div id="workspace" class="workspace" aria-label="Special Staff, sheet music, and musical data inspector"></div>

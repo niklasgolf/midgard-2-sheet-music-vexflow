@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase F4.1 complete — narrower margins, ossia below staff, no cropped ink.  
+**Status:** Phase F4.2 complete — VF ledger strokes with midGard chromatic ledger rules.  
 **Date:** 2026-11-29  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -21,7 +21,8 @@
 **Phase F3.1 detail:** See `PHASE-F3.1-REPORT.md`  
 **Phase F3.2 detail:** See `PHASE-F3.2-REPORT.md`  
 **Phase F4 detail:** See `PHASE-F4-REPORT.md`  
-**Phase F4.1 detail:** See `PHASE-F4.1-REPORT.md`
+**Phase F4.1 detail:** See `PHASE-F4.1-REPORT.md`  
+**Phase F4.2 detail:** See `PHASE-F4.2-REPORT.md`
 
 ---
 
@@ -509,6 +510,7 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **F3.2** | Unify symbol sizes + derive midGard spacing from `Tables.STAVE_LINE_DISTANCE` | **Done** — see `PHASE-F3.2-REPORT.md` |
 | **F4** | First Special Staff row (M0–M6); remove title; white-space text placement | **Done** — see `PHASE-F4-REPORT.md` |
 | **F4.1** | Margins 6; ossia below staff; general no-crop row padding | **Done** — see `PHASE-F4.1-REPORT.md` |
+| **F4.2** | midGard chromatic ledger rules + native VF ledger stroke rendering | **Done** — see `PHASE-F4.2-REPORT.md` |
 | F5+ | Further Special Staff rows / mathematical time / hand distinction (later) | Not started |
 
 ### Phase D — Deferred (explicitly later)
@@ -571,14 +573,15 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase F3.2** — Shared traditional symbol sizes; midGard spacing from `Tables.STAVE_LINE_DISTANCE`  
 - [x] **Phase F4** — First Special Staff row (M0–M6); title removed; intelligent text placement  
 - [x] **Phase F4.1** — Margins 6; ossia below staff; general no-crop row padding  
+- [x] **Phase F4.2** — Native VF ledger strokes; midGard C♯/D/D♯ ledger rules  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **F4.1** is ready for visual review.  
-Confirm narrower shaded joins (6+6), Measure 3 ossia entirely below the staff, and no cropped low/high notes, with colored groups still aligned across M0–M6.
+Phase **F4.2** is ready for visual review.  
+Confirm Special Staff ledgers match traditional VF weight/length (not gray staff stubs), only C♯/D/D♯ within the staff get ledgers, and Measure 5’s lowest green note is graphically complete.
 
 ---
 

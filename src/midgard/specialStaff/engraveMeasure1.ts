@@ -30,17 +30,15 @@ import type {
   SerializableMeasureSpec,
 } from '../song/types';
 import {
-  MIDGARD_LINE,
   MIDGARD_MARGIN_WIDTH,
   MIDGARD_PAPER,
   MIDGARD_SEMITONE,
-  MIDGARD_SPACE,
   MIDGARD_STAFF_HEIGHT,
-  midgardLedgerYs,
   midgardStaveLine,
   midgardStaveOriginY,
 } from './geometry';
 import { specialStaffHandColor, type SpecialStaffHand } from './handColors';
+import { installMidgardLedgerDrawing, tagSpecialStaffHand } from './ledgerLines';
 import { midiFromKey } from './pitch';
 import {
   inkRespectsMargins,
@@ -91,11 +89,6 @@ function stripAccidentals(note: StemmableNote): void {
   }
 }
 
-function disableVfLedgers(note: StemmableNote): void {
-  if (!isStaveNote(note)) return;
-  note.drawLedgerLines = () => undefined;
-}
-
 function remapToMidgardLines(note: StemmableNote, hand: SpecialStaffHand): void {
   if (note instanceof GhostNote) return;
   if (!isStaveNote(note)) return;
@@ -104,7 +97,9 @@ function remapToMidgardLines(note: StemmableNote, hand: SpecialStaffHand): void 
     const restMidi = hand === 'right' ? 71 : 55;
     note.setKeyLine(0, midgardStaveLine(restMidi));
     stripAccidentals(note);
-    disableVfLedgers(note);
+    // Rests: no midGard chromatic ledgers.
+    note.getLedgerLines = () => [];
+    tagSpecialStaffHand(note, hand);
     return;
   }
 
@@ -116,7 +111,9 @@ function remapToMidgardLines(note: StemmableNote, hand: SpecialStaffHand): void 
     note.setAttribute(`data-midi-${i}`, String(midi));
   }
   stripAccidentals(note);
-  disableVfLedgers(note);
+  tagSpecialStaffHand(note, hand);
+  // midGard Y rules + original VF StaveNote.drawLedgerLines stroke/width/order.
+  installMidgardLedgerDrawing(note);
 }
 
 function colorHandNotes(notes: StemmableNote[], hand: SpecialStaffHand): void {
@@ -127,34 +124,12 @@ function colorHandNotes(notes: StemmableNote[], hand: SpecialStaffHand): void {
     note.setStyle(style);
     note.getBeam()?.setStyle(style);
     if (isStaveNote(note)) {
+      // Ledgers stay traditional black (VF defaultLedgerLineStyle), not hand-colored.
       for (const mod of note.getModifiers()) {
         const cat = mod.getCategory();
         if (cat === Category.Dot || cat === Category.Flag) {
           mod.setStyle(style);
         }
-      }
-    }
-  }
-}
-
-function drawMidgardLedgers(svg: SVGSVGElement, notes: StemmableNote[]): void {
-  for (const note of notes) {
-    if (!isStaveNote(note) || note.isRest()) continue;
-    const absX = note.getAbsoluteX();
-    const half = MIDGARD_SPACE;
-    for (let i = 0; i < note.keys.length; i++) {
-      const raw = note.getAttribute(`data-midi-${i}`);
-      const midi = raw ? Number(raw) : midiFromKey(note.keys[i]!, 'treble');
-      for (const y of midgardLedgerYs(midi)) {
-        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        line.setAttribute('x1', String(absX - half));
-        line.setAttribute('x2', String(absX + half));
-        line.setAttribute('y1', String(y));
-        line.setAttribute('y2', String(y));
-        line.setAttribute('stroke', MIDGARD_LINE);
-        line.setAttribute('stroke-width', '1.25');
-        line.setAttribute('data-ledger', 'midgard');
-        svg.append(line);
       }
     }
   }
@@ -277,7 +252,6 @@ export function engraveMidgardOrdinaryMeasure(
   stave.setY(originY);
 
   factory.draw({ retain: true });
-  drawMidgardLedgers(svg, allNotes);
   if (decorationCtx) {
     drawMeasureOssias(decorationCtx, ctx);
     relocateMidgardOssiasBelow(svg);
@@ -314,7 +288,6 @@ export function engraveMidgardOrdinaryMeasure(
         for (const n of b.notes) n.getBeam()?.setRendered(false);
       }
       factory.draw({ retain: true });
-      drawMidgardLedgers(svg, allNotes);
       if (decorationCtx) {
         drawMeasureOssias(decorationCtx, ctx);
         relocateMidgardOssiasBelow(svg);

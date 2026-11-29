@@ -5,6 +5,7 @@ export * from './handColors';
 export * from './pitch';
 export * from './textPlacement';
 export * from './ossiaBelow';
+export * from './ledgerLines';
 export * from './engraveMeasure0';
 export * from './engraveMeasure1';
 export * from './engraveSong';
