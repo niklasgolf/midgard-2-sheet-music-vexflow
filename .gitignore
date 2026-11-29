@@ -25,3 +25,9 @@ dist-ssr
 
 # Local VexFlow / Ballade study materials (not required to build or run)
 /reference/
+
+# OpenSheetMusicDisplay reference source
+/reference-osmd/
+
+# Local MusicXML source files
+/mxl-files/
