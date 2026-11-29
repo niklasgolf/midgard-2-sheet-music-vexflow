@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "verify:g2": "tsc -p tsconfig.musicxml.json && printf '%s\\n' '{\"type\":\"commonjs\"}' > dist-musicxml/package.json && node dist-musicxml/runG2Cli.js"
   },
   "devDependencies": {
     "typescript": "~7.0.2",

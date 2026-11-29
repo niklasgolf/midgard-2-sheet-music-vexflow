@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase F6 complete — adaptive midGard Staff for all Song rows; minimized + notation-first defaults.  
+**Status:** Phase G2 complete — MusicXML extraction + musical IR (Étude M0/M1 verified); awaiting approval before G3.  
 **Date:** 2026-11-29  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -25,7 +25,9 @@
 **Phase F4.2 detail:** See `PHASE-F4.2-REPORT.md`  
 **Phase F5 detail:** See `PHASE-F5-REPORT.md`  
 **Phase F5.1 detail:** See `PHASE-F5.1-REPORT.md`  
-**Phase F6 detail:** See `PHASE-F6-REPORT.md`
+**Phase F6 detail:** See `PHASE-F6-REPORT.md`  
+**Phase G1 detail:** See `PHASE-G1-REPORT.md`  
+**Phase G2 detail:** See `PHASE-G2-REPORT.md`
 
 ---
 
@@ -519,6 +521,17 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **F6** | All Song rows on Special Staff; minimized default; inspector hidden by default | **Done** — see `PHASE-F6-REPORT.md` |
 | F7+ | Mathematical time / further hand distinction / continuation (later) | Not started |
 
+### Phase G — MusicXML import
+
+| Step | Goal | Status |
+|------|------|--------|
+| **G1** | Investigate MXL / MusicXML / OSMD / Song mapping; architecture decision | **Done** — see `PHASE-G1-REPORT.md` |
+| **G2** | MXL extraction + MusicXML → importer IR; M0/M1 verification | **Done** — see `PHASE-G2-REPORT.md` (awaiting approval) |
+| G3 | Song translation M0+M1 + Type B anacrusis engraving | Not started |
+| G4 | First complete musical row | Not started |
+| G5 | Complete Étude composition | Not started |
+| G6 | IndexedDB + Song Library integration | Not started |
+
 ### Phase D — Deferred (explicitly later)
 
 | Step | Goal |
@@ -583,14 +596,17 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase F5** — Adaptive staff range (full + minimized dual versions)  
 - [x] **Phase F5.1** — True adaptive staff geometry (margins / pads / annotations)  
 - [x] **Phase F6** — All Song rows; minimized + notation-first defaults  
+- [x] **Phase G1** — MusicXML import investigation (Étude Op. 10 No. 3)  
+- [x] **Phase G2** — MXL extraction + musical IR; Étude M0/M1 verified (`npm run verify:g2`)  
+- [ ] **Phase G3** — IR → Song (M0+M1) + Type B anacrusis engraving  
 - [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
 
 ---
 
 ## 13. Approval ask
 
-Phase **F6** is ready for visual review.  
-Confirm all five midGard rows (M0–M24) sit left of their traditional rows with independent minimized ranges, Maximized staff / Data inspector / Measure frames start inactive, and toggling them does not re-engrave.
+Phase **G2** is ready for review.  
+Confirm MXL extraction, rational timing IR, and the M0/M1 dumps in `PHASE-G2-REPORT.md` before Song conversion / Type B engraving (G3).
 
 ---
 
