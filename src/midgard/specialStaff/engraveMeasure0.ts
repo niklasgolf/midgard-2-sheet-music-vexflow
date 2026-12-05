@@ -1,7 +1,9 @@
 /**
  * midGard Special Staff — Measure 0 (signatures once on the unified chromatic staff).
- * Type A: signatures only. Type B: signatures + anacrusis music (measure.span voice fill).
- * Reserved shaded margins (MIDGARD_MARGIN_WIDTH), no vertical chrome, compact content width.
+ * Type A: signatures only (compact width).
+ * Type B: full ordinary-slot SVG — clefs/key/meter at left; pickup true-time window
+ * right-aligned to the measure end (actual span duration, not stretched).
+ * Reserved shaded margins (MIDGARD_MARGIN_WIDTH), no vertical chrome.
  */
 
 import {
@@ -22,7 +24,8 @@ import { Tables } from '../engine/tables';
 import type { MeasureContext } from '../engraving/context';
 import { makeVoiceFromSpec } from '../engraving/ordinaryMeasure';
 import { collectNoteById } from '../engraving/noteIds';
-import type { SerializableMeasureSpec } from '../song/types';
+import { applyPreFormatAttachments, type MeasureDecorationContext } from '../engraving/applyDecorations';
+import type { SerializableCompositionSpec, SerializableMeasureSpec } from '../song/types';
 import {
   MIDI_F3,
   MIDI_G4,
@@ -34,9 +37,11 @@ import { SPECIAL_STAFF_INTRO_COLOR } from './handColors';
 import { keySignatureAnchors } from './keySignatureAnchors';
 import { consolidateSameKeyHolds } from './consolidateSameKeyHolds';
 import {
+  buildMidgardFingeringLookup,
   colorHandNotes,
   forceLeftHandStemsDown,
   midgardLeftHandVoiceSpec,
+  polishMidgardNoteheadOutlines,
   remapMeasureHandsToMidgard,
 } from './remapToMidgard';
 import { placeSpecialStaffRestsAfterDraw } from './restPlacement';
@@ -53,6 +58,13 @@ import {
   layoutStaveOriginY,
   type StaffLayout,
 } from './staffLayout';
+import {
+  applyMidgardTrueTimeAnchors,
+  durationQuartersFromMeter,
+  midgardMusicTimeWidth,
+  midgardOrdinaryHostWidth,
+  MIDGARD_TRUE_TIME_EDGE_PAD,
+} from './trueTime';
 
 export interface EngraveMidgardMeasure0Options {
   parent: HTMLElement;
@@ -70,6 +82,8 @@ export interface EngraveMidgardMeasure0Options {
    * the full-staff horizontal geometry exactly.
    */
   forcedWidth?: number;
+  /** Optional full composition — used only to read fingering noteAttachments. */
+  composition?: SerializableCompositionSpec;
 }
 
 export interface EngraveMidgardMeasure0Result {
@@ -285,14 +299,18 @@ export function engraveMidgardMeasure0(
     return { host, width: host.getWidth(), height: staffHeight };
   }
 
-  // ——— Type B: signatures + pickup music ———
+  // ——— Type B: signatures + pickup music in a full ordinary-slot host ———
   const trebleMeasure = options.trebleMeasure!;
   const bassMeasure = options.bassMeasure!;
   const voiceTime =
     trebleMeasure.span ?? bassMeasure.span ?? options.context.timeSignature;
+  const pickupQuarters = durationQuartersFromMeter(voiceTime);
+  const fullBarQuarters = durationQuartersFromMeter(options.context.timeSignature);
+  // Same physical width as a full ordinary bar of the active meter (one column slot).
+  const slotHostWidth = midgardOrdinaryHostWidth(fullBarQuarters);
 
   const factory = new Factory({
-    renderer: { elementId: null, width: 520, height: staffHeight },
+    renderer: { elementId: null, width: Math.max(520, slotHostWidth), height: staffHeight },
   });
   factory.setContext(ctx);
 
@@ -301,18 +319,32 @@ export function engraveMidgardMeasure0(
 
   const originY = layoutStaveOriginY(layout);
 
-  // Measure intro extent on a temporary pass.
+  // Measure intro extent on a temporary pass (clefs/key/meter stay at the left).
   ctx.clear();
-  paintMidgardStaffChrome(svg, 520, layout);
+  paintMidgardStaffChrome(svg, Math.max(520, slotHostWidth), layout);
   const introProbe = drawIntroSymbols(ctx, options.context, contentLeft, layout);
   const musicLeft = introProbe.contentRight + INTRO_GAP_BEFORE_MUSIC;
+
+  const finalWidth = options.forcedWidth ?? slotHostWidth;
+  // Right-align the pickup's true-time window (edge + span×UPQ + edge) before the
+  // right shaded margin — same end as an ordinary bar's musical time area.
+  const pickupMusicBlockWidth = midgardMusicTimeWidth(pickupQuarters);
+  const musicBlockLeft = finalWidth - MIDGARD_MARGIN_WIDTH - pickupMusicBlockWidth;
+  const timeOriginX = musicBlockLeft + MIDGARD_TRUE_TIME_EDGE_PAD;
+  if (musicLeft > musicBlockLeft + 0.5) {
+    console.warn(
+      `[midGard M0] intro (ends ${musicLeft.toFixed(1)}) overlaps right-aligned pickup window (starts ${musicBlockLeft.toFixed(1)})`
+    );
+  }
 
   const system = factory.System({
     x: musicLeft,
     y: originY,
+    width: Math.max(40, finalWidth - MIDGARD_MARGIN_WIDTH - musicLeft),
     spaceBetweenStaves: 0,
     noPadding: true,
-    autoWidth: true,
+    autoWidth: false,
+    noJustification: true,
   });
 
   const rhBuilt = trebleMeasure.voices.map((v) =>
@@ -355,8 +387,12 @@ export function engraveMidgardMeasure0(
     lhBuilt.flatMap((b) => b.notes),
     layout
   );
-  for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
-  for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
+  const fingeringLookup = buildMidgardFingeringLookup(options.composition?.noteAttachments);
+  const applyPresentation = () => {
+    for (const b of rhBuilt) colorHandNotes(b.notes, 'right', fingeringLookup);
+    for (const b of lhBuilt) colorHandNotes(b.notes, 'left', fingeringLookup);
+  };
+  applyPresentation();
 
   const allVoices = [...rhBuilt.map((b) => b.voice), ...lhBuilt.map((b) => b.voice)];
   const allNotes = [...rhBuilt.flatMap((b) => b.notes), ...lhBuilt.flatMap((b) => b.notes)];
@@ -389,6 +425,20 @@ export function engraveMidgardMeasure0(
 
   const noteById = collectNoteById(allNotes);
 
+  const decorationCtx: MeasureDecorationContext | undefined = options.composition
+    ? {
+        factory,
+        noteById,
+        composition: options.composition,
+        ordinaryMeasure: 0,
+        key: options.context.key,
+        staves: { treble: stave, bass: stave },
+      }
+    : undefined;
+  if (decorationCtx) {
+    applyPreFormatAttachments(decorationCtx);
+  }
+
   const paintAndDraw = (width: number, introLeft: number) => {
     ctx.clear();
     paintMidgardStaffChrome(svg, width, layout);
@@ -397,68 +447,30 @@ export function engraveMidgardMeasure0(
     for (const voice of allVoices) {
       for (const tickable of voice.getTickables()) tickable.setStave(stave);
     }
+    applyPresentation();
+    applyMidgardTrueTimeAnchors(allNotes, { timeOriginX });
     factory.draw({ retain: true });
-    for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
-    for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
     placeSpecialStaffRestsAfterDraw(allNotes, layout, occupiedYs);
     stripUnwantedVerticalLines(svg);
+    polishMidgardNoteheadOutlines(svg);
   };
 
-  // Format once, then size to ink / forced width.
+  // Format once (tick contexts / beams), then size and draw with true time.
   system.format();
-  // Formatter collision logic may flip stems; re-assert green LH down stems.
   forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
   stave.setY(originY);
   for (const voice of allVoices) {
     for (const tickable of voice.getTickables()) tickable.setStave(stave);
   }
 
-  let finalWidth =
-    options.forcedWidth ??
-    Math.ceil(system.getX() + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4);
-
   host.resize(finalWidth, staffHeight);
-  paintAndDraw(finalWidth, contentLeft);
-
-  if (options.forcedWidth == null) {
-    const ink = measureMusicalInk(svg);
-    if (ink) {
-      const needed = widthFromInk(ink, 4);
-      const leftPad = Math.max(0, MIDGARD_MARGIN_WIDTH - ink.x);
-      if (leftPad > 0.5 || needed > finalWidth + 0.5 || !inkRespectsMargins(ink, finalWidth)) {
-        let introLeft = contentLeft;
-        if (leftPad > 0.5) {
-          introLeft = contentLeft + Math.ceil(leftPad);
-          const newMusicLeft = (() => {
-            // Re-measure intro at shifted left to place system.
-            ctx.clear();
-            paintMidgardStaffChrome(svg, finalWidth + Math.ceil(leftPad) + 40, layout);
-            return drawIntroSymbols(ctx, options.context, introLeft, layout).contentRight +
-              INTRO_GAP_BEFORE_MUSIC;
-          })();
-          system.setX(newMusicLeft);
-          system.format();
-          forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
-          stave.setY(originY);
-          for (const voice of allVoices) {
-            for (const tickable of voice.getTickables()) tickable.setStave(stave);
-          }
-        }
-        finalWidth = Math.max(
-          needed,
-          Math.ceil(system.getX() + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4)
-        );
-        host.resize(finalWidth, staffHeight);
-        for (const voice of allVoices) {
-          for (const tickable of voice.getTickables()) tickable.setRendered(false);
-        }
-        for (const b of [...rhBuilt, ...lhBuilt]) {
-          for (const n of b.notes) n.getBeam()?.setRendered(false);
-        }
-        paintAndDraw(finalWidth, introLeft);
-      }
-    }
+  stave.setWidth(Math.max(40, finalWidth - MIDGARD_MARGIN_WIDTH - musicLeft));
+  stave.setY(originY);
+  for (const voice of allVoices) {
+    for (const tickable of voice.getTickables()) tickable.setStave(stave);
   }
+  forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
+  paintAndDraw(finalWidth, contentLeft);
 
   return {
     host,

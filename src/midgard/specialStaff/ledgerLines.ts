@@ -7,9 +7,10 @@
  */
 
 import { isStaveNote, type NoteHead, type StaveNote, type StemmableNote } from '../engine';
+import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
 import { MIDGARD_SEMITONE, midgardNoteY } from './geometry';
+import { MIDGARD_MUSICAL_INK, type SpecialStaffHand } from './handColors';
 import { midiFromKey } from './pitch';
-import type { SpecialStaffHand } from './handColors';
 
 export type MidgardLedgerKind = 'none' | 'center' | 'pair';
 
@@ -122,12 +123,13 @@ export function computeMidgardLedgerSegments(
 export function installMidgardLedgerDrawing(note: StemmableNote, yOffset = 0): void {
   if (!isStaveNote(note)) return;
   note.getLedgerLines = () => computeMidgardLedgerSegments(note, yOffset);
-  // Match Stave.getDefaultLedgerLineStyle fallback (#444, lineWidth 2) so
-  // hand-colored note strokeStyle does not tint the ledgers.
+  // Force ledger ink independent of note style (finger fills / classic hand colors).
+  // Colored ON: pure black musical foreground; classic OFF: VF default #444.
+  const ledgerInk = isColoredNoteheadsOn() ? MIDGARD_MUSICAL_INK : '#444';
   note.setLedgerLineStyle({
     lineWidth: 2,
-    strokeStyle: '#444',
-    fillStyle: '#444',
+    strokeStyle: ledgerInk,
+    fillStyle: ledgerInk,
   });
   // Leave note.drawLedgerLines as the original VF implementation.
 }

@@ -400,6 +400,7 @@ header p {
 }
 
 .maximized-staff-toggle,
+.colored-noteheads-toggle,
 .data-inspector-toggle,
 .measure-frames-toggle {
   flex: 0 0 auto;
@@ -419,12 +420,14 @@ header p {
 }
 
 .maximized-staff-toggle:hover,
+.colored-noteheads-toggle:hover,
 .data-inspector-toggle:hover,
 .measure-frames-toggle:hover {
   border-color: var(--muted);
 }
 
 .maximized-staff-toggle:focus-visible,
+.colored-noteheads-toggle:focus-visible,
 .data-inspector-toggle:focus-visible,
 .measure-frames-toggle:focus-visible {
   outline: 2px solid #80B5E8;
@@ -433,6 +436,8 @@ header p {
 
 .maximized-staff-toggle.is-pressed,
 .maximized-staff-toggle[aria-pressed='true'],
+.colored-noteheads-toggle.is-pressed,
+.colored-noteheads-toggle[aria-pressed='true'],
 .data-inspector-toggle.is-pressed,
 .data-inspector-toggle[aria-pressed='true'],
 .measure-frames-toggle.is-pressed,
@@ -718,12 +723,45 @@ header p {
   gap: 4mm;
 }
 
+/*
+ * midGard: no top header row; tighter top/bottom page margins (5 mm).
+ * Side margins stay 12 mm (column widths unchanged). Meta is far-left side text.
+ */
+.a4-page--midgard-vertical {
+  position: relative;
+  gap: 0;
+  padding-top: 5mm;
+  padding-bottom: 5mm;
+  padding-left: 12mm;
+  padding-right: 12mm;
+}
+
 .a4-page-meta {
   flex: 0 0 auto;
   font-family: var(--mono);
   font-size: 0.72rem;
   color: #a33;
   letter-spacing: 0.02em;
+}
+
+/*
+ * midGard page # + measure range: 90° CW in the far-left sheet margin.
+ * Origin near the inner edge of the 12mm padding so glyphs sit in the margin,
+ * clear of the music columns (column widths unchanged).
+ */
+.a4-page-meta--midgard-side {
+  position: absolute;
+  z-index: 1;
+  left: 9mm;
+  top: 5mm;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+  line-height: 1.1;
+  pointer-events: none;
+  transform: rotate(90deg);
+  transform-origin: top left;
+  max-width: calc(297mm - 10mm);
 }
 
 .a4-page-body {
@@ -738,7 +776,9 @@ header p {
 
 .a4-page-body--midgard-vertical {
   width: 100%;
+  height: 100%;
   align-items: stretch;
+  gap: 0;
 }
 
 .a4-measures-row {
@@ -771,17 +811,19 @@ header p {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  /* Adjacent rotated measures meet at shaded margins — no CSS gap. */
+  gap: 0;
   box-sizing: border-box;
   min-width: 0;
+  padding: 0;
+  margin: 0;
 }
 
-/* Fixed physical blank blocks for future upright title/composer (layout only). */
+/* Blank title/composer slots — height set inline to one column slot (layout only). */
 .a4-title-space-block {
   flex: 0 0 auto;
   box-sizing: border-box;
   width: 100%;
-  height: 40mm;
   margin: 0;
   padding: 0;
   border: none;
@@ -840,9 +882,29 @@ header p {
 }
 
 .a4-midgard-rotate-inner .special-staff-measures,
-.a4-midgard-rotate-inner .special-staff-row {
+.a4-midgard-rotate-inner .special-staff-row,
+.a4-midgard-rotate-inner .a4-special-measure-host {
   margin: 0;
   padding: 0;
+  border: none;
+  background: transparent;
+}
+
+/* Flush SVG edges to the slot so shaded margins form the only seam. */
+.a4-midgard-rotate-inner .special-staff-measure {
+  margin: 0;
+  padding: 0;
+  border: none;
+  /* Transparent host — SVG shaded margins remain the visible join; avoid a white strip. */
+  background: transparent;
+}
+
+.a4-midgard-rotate-inner .special-staff-measure > .special-staff-svg,
+.a4-midgard-rotate-inner .special-staff-measure > svg {
+  display: block;
+  margin: 0;
+  padding: 0;
+  vertical-align: top;
 }
 
 .a4-page-column--traditional .sheet-row-segment,
@@ -909,5 +971,23 @@ header p {
 
   .a4-page-meta {
     color: #333 !important;
+  }
+
+  .a4-page--midgard-vertical {
+    gap: 0 !important;
+    padding-top: 5mm !important;
+    padding-bottom: 5mm !important;
+    padding-left: 12mm !important;
+    padding-right: 12mm !important;
+  }
+
+  .a4-page-meta--midgard-side {
+    color: #333 !important;
+    /* Keep side placement / 90° CW in print (same as screen). */
+    position: absolute !important;
+    left: 9mm !important;
+    top: 5mm !important;
+    transform: rotate(90deg) !important;
+    transform-origin: top left !important;
   }
 }

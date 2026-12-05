@@ -10,8 +10,20 @@ import { FULL_STAFF_LAYOUT } from '../specialStaff/staffLayout';
 export const A4_WIDTH_MM = 210;
 export const A4_HEIGHT_MM = 297;
 
-/** Consistent inner margin on all four sides (printable area). */
+/** Consistent side (and traditional all-sides) inner margin. */
 export const A4_MARGIN_MM = 12;
+
+/**
+ * midGard portrait top/bottom page margin (sides stay A4_MARGIN_MM).
+ * 297 − 2×5 = 287 mm usable height → four equal slots (nominal 71.75 mm each).
+ */
+export const A4_MIDGARD_MARGIN_Y_MM = 5;
+
+/** Equal-height layout slots per midGard reading column (ordinary 2/4 = one slot). */
+export const MIDGARD_SLOTS_PER_COLUMN = 4;
+
+/** @deprecated Alias — prefer MIDGARD_SLOTS_PER_COLUMN. */
+export const MIDGARD_REGULAR_BARS_PER_COLUMN = MIDGARD_SLOTS_PER_COLUMN;
 
 /** Approximate CSS px per mm at 96dpi — used only for packing math before layout. */
 export const CSS_PX_PER_MM = 96 / 25.4;
@@ -19,39 +31,26 @@ export const CSS_PX_PER_MM = 96 / 25.4;
 /** Gap between the two midGard reading columns on one page. */
 export const MIDGARD_COLUMN_GAP_PX = 10;
 
-/** Vertical gap between stacked rotated midGard measures. */
-export const MIDGARD_MEASURE_GAP_PX = 6;
-
-/** Horizontal/vertical padding inside a rotated midGard measure slot. */
-export const MIDGARD_SLOT_PAD_PX = 4;
+/**
+ * Vertical gap between stacked rotated midGard measures.
+ * 0 so adjacent shaded measure margins meet as the visible seam (no white strip).
+ */
+export const MIDGARD_MEASURE_GAP_PX = 0;
 
 /**
- * Fixed physical height of one blank title-space block on midGard page 1 left column.
- * Layout-only (future upright title / composer); not a musical measure.
+ * Extra pad inside a rotated midGard measure slot beyond engraved width/height.
+ * 0 — true-time width and shaded MIDGARD_MARGIN edges define the join.
  */
-export const TITLE_SPACE_BLOCK_HEIGHT_MM = 40;
-
-/** Pixel height used for packing (matches CSS `height: 40mm` at 96dpi). */
-export const TITLE_SPACE_BLOCK_HEIGHT_PX = TITLE_SPACE_BLOCK_HEIGHT_MM * CSS_PX_PER_MM;
+export const MIDGARD_SLOT_PAD_PX = 0;
 
 export type TitleSpaceBlocks = 0 | 1 | 2 | 3 | 4;
 
-/** Vertical reserve for N title-space blocks (including flex gaps between them). */
-export function titleSpaceReservePx(blocks: number): number {
-  const n = Math.max(0, Math.floor(blocks));
-  if (n <= 0) return 0;
-  return n * TITLE_SPACE_BLOCK_HEIGHT_PX + (n - 1) * MIDGARD_MEASURE_GAP_PX;
-}
-
-/** Blank layout DIV — never numbered, never in Song / Data Inspector. */
-export function createTitleSpaceBlock(index: number): HTMLElement {
-  const el = document.createElement('div');
-  el.className = 'a4-title-space-block';
-  el.dataset.titleSpaceIndex = String(index);
-  el.setAttribute('aria-hidden', 'true');
-  el.style.height = `${TITLE_SPACE_BLOCK_HEIGHT_MM}mm`;
-  return el;
-}
+/**
+ * Nominal slot height in mm before page-border adjustment: (297 − 10) / 4 = 71.75.
+ * Actual packing / title blanks use {@link midgardSlotHeightPx}.
+ */
+export const TITLE_SPACE_BLOCK_HEIGHT_MM =
+  (A4_HEIGHT_MM - 2 * A4_MIDGARD_MARGIN_Y_MM) / MIDGARD_SLOTS_PER_COLUMN;
 
 export function a4PrintableWidthPx(): number {
   return (A4_WIDTH_MM - 2 * A4_MARGIN_MM) * CSS_PX_PER_MM;
@@ -61,11 +60,57 @@ export function a4PrintableHeightPx(): number {
   return (A4_HEIGHT_MM - 2 * A4_MARGIN_MM) * CSS_PX_PER_MM;
 }
 
-/** Meta strip + body gap reserved inside the page (must match CSS). */
+/** Meta strip + body gap reserved inside traditional pages (must match CSS). */
 export const A4_META_RESERVE_PX = 28;
 
 export function a4BodyHeightPx(): number {
   return a4PrintableHeightPx() - A4_META_RESERVE_PX;
+}
+
+/** midGard printable height with the tighter top/bottom margins (no header reserve). */
+export function a4MidgardPrintableHeightPx(): number {
+  return (A4_HEIGHT_MM - 2 * A4_MIDGARD_MARGIN_Y_MM) * CSS_PX_PER_MM;
+}
+
+/**
+ * midGard packing / music body height (5 mm top/bottom).
+ * `.a4-page` is border-box with a 1px border — that border eats into the
+ * content box, so subtract top+bottom border so packing matches the DOM.
+ * Page number / measure range sit in the far-left margin (out of flow).
+ */
+export function a4MidgardBodyHeightPx(): number {
+  const pageBorderYPx = 2; // 1px top + 1px bottom
+  return a4MidgardPrintableHeightPx() - pageBorderYPx;
+}
+
+/**
+ * One column slot height in CSS px: floor(bodyH / 4) so four slots fit without
+ * clipping or an extra blank page (MeasureHost may ceil fractional SVG widths).
+ */
+export function midgardSlotHeightPx(): number {
+  return Math.floor(a4MidgardBodyHeightPx() / MIDGARD_SLOTS_PER_COLUMN);
+}
+
+/** Pixel height used for title-space blanks (= one column slot). */
+export function titleSpaceBlockHeightPx(): number {
+  return midgardSlotHeightPx();
+}
+
+/** Vertical reserve for N whole title-space slots (gaps = 0). */
+export function titleSpaceReservePx(blocks: number): number {
+  const n = Math.max(0, Math.floor(blocks));
+  if (n <= 0) return 0;
+  return n * midgardSlotHeightPx();
+}
+
+/** Blank layout DIV — one column slot tall; never numbered / Song / inspector. */
+export function createTitleSpaceBlock(index: number): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'a4-title-space-block';
+  el.dataset.titleSpaceIndex = String(index);
+  el.setAttribute('aria-hidden', 'true');
+  el.style.height = `${midgardSlotHeightPx()}px`;
+  return el;
 }
 
 export function midgardColumnWidthPx(printableWidthPx = a4PrintableWidthPx()): number {
@@ -74,6 +119,7 @@ export function midgardColumnWidthPx(printableWidthPx = a4PrintableWidthPx()): n
 
 export interface SizedMeasure {
   measureNumber: number;
+  /** Engraved SVG width (true-time); used for the rotated inner box. */
   width: number;
   height: number;
   element: HTMLElement;
@@ -82,6 +128,11 @@ export interface SizedMeasure {
   yOffset?: number;
   topPad?: number;
   bottomPad?: number;
+  /**
+   * Layout/packing time extent after rotation (= slot height).
+   * Defaults to `width`. M0 uses one full slot while engraved width stays true-time.
+   */
+  packTimeExtentPx?: number;
 }
 
 export interface MidgardLayoutOverflow {
@@ -176,7 +227,13 @@ export function createA4Page(options: {
   const body = document.createElement('div');
   body.className = 'a4-page-body';
 
-  page.append(meta, body);
+  if (options.notation === 'midgard') {
+    // Far-left margin text (rotated in CSS); out of document flow — no header row.
+    meta.classList.add('a4-page-meta--midgard-side');
+    page.append(body, meta);
+  } else {
+    page.append(meta, body);
+  }
   return page;
 }
 
@@ -253,26 +310,25 @@ export function midgardRotatedFootprint(m: SizedMeasure): {
   timeExtentPx: number;
   crossExtentPx: number;
 } {
-  // Time stack uses measure gap between slots; light pad for stems inside the slot.
-  const timePad = MIDGARD_SLOT_PAD_PX;
+  // Packing/slot height uses packTimeExtentPx when set (e.g. M0 = one full slot).
+  // Ordinary bars: engraved width == slot height. No slot pad — shaded margins meet.
   const cross = Math.max(m.height, m.heightMax ?? m.height);
   return {
-    timeExtentPx: Math.max(1, m.width) + timePad,
-    // Cross-column extent is the engraved staff height (rotation maps height → width).
+    timeExtentPx: Math.max(1, m.packTimeExtentPx ?? m.width),
     crossExtentPx: Math.max(1, cross),
   };
 }
 
 /**
  * Wrap a horizontally engraved midGard measure for 90° CW reading.
- * Slot reserves the rotated footprint; inner is rotated as a unit.
- * Pitch alignment shifts the content so absolute midgardNoteY maps to a shared column X.
+ * Slot reserves the packing footprint (one column slot for ordinary / M0);
+ * inner keeps the engraved SVG size (true-time width may be shorter than the slot for M0).
  */
 export function wrapMidgardMeasureRotated(
   m: SizedMeasure,
   columnCrossExtentPx: number
 ): HTMLElement {
-  const { timeExtentPx, crossExtentPx } = midgardRotatedFootprint(m);
+  const { timeExtentPx } = midgardRotatedFootprint(m);
   const yOffset = m.yOffset ?? 0;
   const topPad = m.topPad ?? 0;
   const engravedH = Math.max(m.height, m.heightMax ?? m.height);
@@ -332,7 +388,7 @@ export function packMidgardVerticalPages(
   }
 ): { pages: VerticalPageDraft[]; overflows: MidgardLayoutOverflow[]; columnWidthPx: number } {
   const printableW = options?.printableWidthPx ?? a4PrintableWidthPx();
-  const bodyH = options?.bodyHeightPx ?? a4BodyHeightPx();
+  const bodyH = options?.bodyHeightPx ?? a4MidgardBodyHeightPx();
   const titleSpaceBlocks = Math.max(0, Math.min(4, Math.floor(options?.titleSpaceBlocks ?? 0)));
   const columnWidthPx = midgardColumnWidthPx(printableW);
   const overflows: MidgardLayoutOverflow[] = [];

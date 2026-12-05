@@ -12,11 +12,24 @@ import {
 import type { SerializableVoiceSpec } from '../song/types';
 import { isMidgardOmittedHold } from './consolidateSameKeyHolds';
 import { midgardStaveLine } from './geometry';
-import { specialStaffHandColor, type SpecialStaffHand } from './handColors';
+import type { SpecialStaffHand } from './handColors';
 import { installMidgardLedgerDrawing, tagSpecialStaffHand } from './ledgerLines';
 import { midiFromKey } from './pitch';
+import {
+  buildMidgardFingeringLookup,
+  colorHandNotes,
+  polishMidgardNoteheadOutlines,
+  type MidgardFingeringLookup,
+} from './notePresentation';
 import { chooseRestMidi } from './restPlacement';
 import { layoutNoteY, type StaffLayout } from './staffLayout';
+
+export {
+  buildMidgardFingeringLookup,
+  colorHandNotes,
+  polishMidgardNoteheadOutlines,
+  type MidgardFingeringLookup,
+};
 
 /**
  * midGard-only: left-hand (green) voices always engrave with downward stems.
@@ -90,25 +103,6 @@ export function remapNoteToMidgard(
   stripAccidentals(note);
   tagSpecialStaffHand(note, hand);
   installMidgardLedgerDrawing(note, layout.yOffset);
-}
-
-export function colorHandNotes(notes: StemmableNote[], hand: SpecialStaffHand): void {
-  const color = specialStaffHandColor(hand);
-  const style = { fillStyle: color, strokeStyle: color };
-  for (const note of notes) {
-    if (note instanceof GhostNote) continue;
-    if (isMidgardOmittedHold(note)) continue;
-    note.setStyle(style);
-    note.getBeam()?.setStyle(style);
-    if (isStaveNote(note)) {
-      for (const mod of note.getModifiers()) {
-        const cat = mod.getCategory();
-        if (cat === Category.Dot || cat === Category.Flag) {
-          mod.setStyle(style);
-        }
-      }
-    }
-  }
 }
 
 /** Remap RH then LH so rests see already-placed pitched note Ys. */

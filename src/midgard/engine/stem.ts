@@ -230,7 +230,11 @@ export class Stem extends Element {
     const clsAttribute = this.getAttribute('class');
     ctx.openGroup('stem' + (clsAttribute ? ' ' + clsAttribute : ''), this.getAttribute('id'));
     ctx.beginPath();
-    ctx.setLineWidth(Stem.WIDTH);
+    // Honor ElementStyle.lineWidth when set (midGard half-note stems); else VF default.
+    const styledWidth = this.getStyle()?.lineWidth;
+    ctx.setLineWidth(
+      typeof styledWidth === 'number' && Number.isFinite(styledWidth) ? styledWidth : Stem.WIDTH
+    );
     ctx.moveTo(x, baseY);
     ctx.lineTo(x, tipY);
     ctx.stroke();

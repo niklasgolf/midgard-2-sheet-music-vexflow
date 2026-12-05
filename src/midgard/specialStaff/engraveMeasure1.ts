@@ -31,22 +31,18 @@ import {
   MIDGARD_PAPER,
   MIDGARD_SEMITONE,
 } from './geometry';
-import {
-  inkRespectsMargins,
-  measureMusicalInk,
-  paintMidgardStaffChrome,
-  stripUnwantedVerticalLines,
-  widthFromInk,
-} from './staffChrome';
+import { paintMidgardStaffChrome, stripUnwantedVerticalLines } from './staffChrome';
 import { relocateMidgardOssiasBelow } from './ossiaBelow';
 import {
   collectTieSpansForConsolidation,
   consolidateSameKeyHolds,
 } from './consolidateSameKeyHolds';
 import {
+  buildMidgardFingeringLookup,
   colorHandNotes,
   forceLeftHandStemsDown,
   midgardLeftHandVoiceSpec,
+  polishMidgardNoteheadOutlines,
   remapMeasureHandsToMidgard,
 } from './remapToMidgard';
 import { placeSpecialStaffRestsAfterDraw } from './restPlacement';
@@ -61,6 +57,12 @@ import {
   type TextPlacementConflict,
   type TextPlacementResult,
 } from './textPlacement';
+import {
+  applyMidgardTrueTimeAnchors,
+  durationQuartersFromMeter,
+  midgardOrdinaryHostWidth,
+  MIDGARD_TRUE_TIME_EDGE_PAD,
+} from './trueTime';
 
 export interface EngraveMidgardOrdinaryOptions {
   parent: HTMLElement;
@@ -133,19 +135,28 @@ export function engraveMidgardOrdinaryMeasure(
   score.set({ time: options.context.timeSignature });
 
   const originY = layoutStaveOriginY(layout);
-  const system = factory.System({
-    x: MIDGARD_MARGIN_WIDTH,
-    y: originY,
-    spaceBetweenStaves: 0,
-    noPadding: true,
-    autoWidth: true,
-  });
 
   // Pickup / anacrusis (and any short bar): voice fill uses measure.span when set.
   const voiceTime =
     options.trebleMeasure.span ??
     options.bassMeasure.span ??
     options.context.timeSignature;
+  const durationQuarters = durationQuartersFromMeter(voiceTime);
+  const trueTimeHostWidth = midgardOrdinaryHostWidth(durationQuarters);
+  const systemX = MIDGARD_MARGIN_WIDTH;
+  const timeOriginX = systemX + MIDGARD_TRUE_TIME_EDGE_PAD;
+
+  // Format joins voices / builds tick contexts / beams; true-time X is applied
+  // afterward so traditional column packing cannot move attacks on the time axis.
+  const system = factory.System({
+    x: systemX,
+    y: originY,
+    width: trueTimeHostWidth - MIDGARD_MARGIN_WIDTH,
+    spaceBetweenStaves: 0,
+    noPadding: true,
+    autoWidth: false,
+    noJustification: true,
+  });
 
   const rhBuilt = options.trebleMeasure.voices.map((v) =>
     makeVoiceFromSpec(
@@ -190,8 +201,12 @@ export function engraveMidgardOrdinaryMeasure(
     lhBuilt.flatMap((b) => b.notes),
     layout
   );
-  for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
-  for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
+  const fingeringLookup = buildMidgardFingeringLookup(options.composition?.noteAttachments);
+  const applyPresentation = () => {
+    for (const b of rhBuilt) colorHandNotes(b.notes, 'right', fingeringLookup);
+    for (const b of lhBuilt) colorHandNotes(b.notes, 'left', fingeringLookup);
+  };
+  applyPresentation();
 
   const allVoices = [...rhBuilt.map((b) => b.voice), ...lhBuilt.map((b) => b.voice)];
   const allNotes = [...rhBuilt.flatMap((b) => b.notes), ...lhBuilt.flatMap((b) => b.notes)];
@@ -250,6 +265,7 @@ export function engraveMidgardOrdinaryMeasure(
   system.setContext(ctx).format();
   // Formatter collision logic may flip stems; re-assert green LH down stems.
   forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
+  applyPresentation();
   stave.setY(originY);
   for (const voice of allVoices) {
     for (const tickable of voice.getTickables()) tickable.setStave(stave);
@@ -259,63 +275,33 @@ export function engraveMidgardOrdinaryMeasure(
     placePedalBaselines(spanResult.pedals, { bass: stave });
   }
 
-  let finalWidth =
-    options.forcedWidth ??
-    Math.ceil(MIDGARD_MARGIN_WIDTH + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4);
+  const finalWidth = options.forcedWidth ?? trueTimeHostWidth;
   host.resize(finalWidth, staffHeight);
   ctx.clear();
   paintMidgardStaffChrome(svg, finalWidth, layout);
   stave.setWidth(finalWidth - MIDGARD_MARGIN_WIDTH);
   stave.setY(originY);
+  for (const voice of allVoices) {
+    for (const tickable of voice.getTickables()) tickable.setStave(stave);
+  }
+
+  forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
+  applyPresentation();
+  // True-time last before draw so presentation / stem passes cannot restore column shifts.
+  applyMidgardTrueTimeAnchors(allNotes, { timeOriginX });
 
   const finishDraw = () => {
     if (decorationCtx) {
       drawMeasureOssias(decorationCtx, ctx);
       relocateMidgardOssiasBelow(svg, { staffBottom, staffHeight });
     }
-    for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
-    for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
     placeSpecialStaffRestsAfterDraw(allNotes, layout, occupiedYs);
     stripUnwantedVerticalLines(svg);
+    polishMidgardNoteheadOutlines(svg);
   };
 
   factory.draw({ retain: true });
   finishDraw();
-
-  if (options.forcedWidth == null) {
-    const ink = measureMusicalInk(svg);
-    if (ink) {
-      const needed = widthFromInk(ink, 4);
-      const leftPad = Math.max(0, MIDGARD_MARGIN_WIDTH - ink.x);
-      if (leftPad > 0.5 || needed > finalWidth + 0.5 || !inkRespectsMargins(ink, finalWidth)) {
-        if (leftPad > 0.5) {
-          system.setX(MIDGARD_MARGIN_WIDTH + Math.ceil(leftPad));
-          system.format();
-          forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
-          stave.setY(originY);
-          for (const voice of allVoices) {
-            for (const tickable of voice.getTickables()) tickable.setStave(stave);
-          }
-        }
-        finalWidth = Math.max(
-          needed,
-          Math.ceil(system.getX() + system.getWidth() + MIDGARD_MARGIN_WIDTH + 4)
-        );
-        host.resize(finalWidth, staffHeight);
-        ctx.clear();
-        paintMidgardStaffChrome(svg, finalWidth, layout);
-        stave.setWidth(Math.max(40, finalWidth - system.getX()));
-        for (const voice of allVoices) {
-          for (const tickable of voice.getTickables()) tickable.setRendered(false);
-        }
-        for (const b of [...rhBuilt, ...lhBuilt]) {
-          for (const n of b.notes) n.getBeam()?.setRendered(false);
-        }
-        factory.draw({ retain: true });
-        finishDraw();
-      }
-    }
-  }
 
   let textPlacement: TextPlacementResult | null = null;
   if (options.placeText !== false) {

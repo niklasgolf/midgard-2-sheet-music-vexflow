@@ -212,7 +212,8 @@ function textContentOf(el: Element): string {
   return (el.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-function isFingeringLikeText(text: Element): boolean {
+/** True for FretHandFinger-style digits (Times/serif bold ~10pt), not meter/tuplets. */
+export function isFingeringLikeText(text: Element): boolean {
   const content = textContentOf(text);
   if (!/^\d{1,3}$/.test(content)) return false;
   const family = (text.getAttribute('font-family') ?? '').toLowerCase();

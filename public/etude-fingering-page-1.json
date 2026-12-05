@@ -1,0 +1,71 @@
+{
+  "M0": {
+    "rows": [
+      [["B3","white"]]
+    ]
+  },
+  "M1": {
+    "rows": [
+      [["E2","blue"],["G#3","grey"],["E4","red"]],
+      [["B2","grey"],["B3","white"]],
+      [["G#3","grey"],["D#4","yellow"]],
+      [["B2","grey"],["B3","white"],["E4","red"]],
+      [["B1","red"],["A3","grey"],["D#4","yellow"],["F#4","red"]],
+      [["B2","grey"],["B3","white"]],
+      [["A3","grey"]],
+      [["B2","grey"],["B3","white"]]
+    ]
+  },
+  "M2": {
+    "heldAtStart": [["D#4","yellow"],["F#4","red"]],
+    "rows": [
+      [["B1","red"],["A3","grey"]],
+      [["B2","grey"],["B3","grey"],["G#4","red"]],
+      [["A3","grey"],["D#4","blue"],["G#4","red"]],
+      [["B2","grey"],["B3","grey"],["F#4","yellow"]],
+      [["E2","blue"],["G#3","grey"],["E4","yellow"],["G#4","red"]],
+      [["B2","grey"],["B3","white"]],
+      [["G#3","grey"]],
+      [["B2","grey"],["B3","white"]]
+    ]
+  },
+  "M3": {
+    "heldAtStart": [["G#4","red"]],
+    "rows": [
+      [["E2","blue"],["G#3","grey"]],
+      [["B2","grey"],["E4","white"],["A4","red"]],
+      [["B3","grey"],["A4","red"]],
+      [["B2","grey"],["E4","white"],["G#4","yellow"]],
+      [["B1","red"],["D#4","grey"],["C#5","red"]],
+      [["B2","grey"],["A4","blue"]],
+      [["B3","grey"]],
+      [["B2","grey"],["D#4","white"],["B4","red"]]
+    ]
+  },
+  "M4": {
+    "rows": [
+      [["E2","blue"],["B3","grey"],["A4","red"]],
+      [["B2","grey"],["E4","blue"],["G#4","yellow"]],
+      [["G#3","grey"],["D#4","white"]],
+      [["B2","grey"],["B3","grey"],["E4","blue"]],
+      [["B1","red"],["A3","grey"],["C#4","white"],["F#4","yellow"]],
+      [["B2","grey"],["B3","grey"],["D#4","blue"]],
+      [["A3","grey"],["C#4","white"]],
+      [["B2","grey"],["B3","grey"],["D#4","blue"]]
+    ]
+  },
+  "M5": {
+    "heldAtStart": [["F#4","yellow"]],
+    "rows": [
+      [["B1","red"],["A3","grey"],["C#4","white"]],
+      [["B2","grey"],["B3","grey"],["D#4","blue"],["G#4","red"]],
+      [["A3","grey"],["C#4","white"],["G#4","red"]],
+      [["B2","grey"],["B3","grey"],["D#4","blue"],["F#4","yellow"]],
+      [["E2","blue"],["G#3","grey"],["E4","red"]],
+      [["B2","grey"],["B3","white"]],
+      [["G#3","grey"]],
+      [["B2","grey"],["B3","white"]]
+    ]
+  },
+  "M6": null
+}

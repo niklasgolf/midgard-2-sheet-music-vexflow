@@ -4,12 +4,12 @@
 
 import type { Note, StemmableNote } from '../engine';
 
-/** Extract 1-based ordinary bar number from a midGard note id, or undefined. */
+/** Extract bar number from a midGard note id (0 = pickup / Measure 0), or undefined. */
 export function barFromNoteId(noteId: string): number | undefined {
   const m = /^[rl](\d+)-/.exec(noteId);
   if (!m) return undefined;
   const bar = Number(m[1]);
-  return Number.isFinite(bar) && bar > 0 ? bar : undefined;
+  return Number.isFinite(bar) && bar >= 0 ? bar : undefined;
 }
 
 /** Collect notes that carry non-auto stable IDs. */

@@ -1,7 +1,9 @@
 export * from './geometry';
 export * from './blankMeasureStaff';
 export * from './staffChrome';
+export * from './coloredNoteheadsMode';
 export * from './handColors';
+export * from './notePresentation';
 export * from './pitch';
 export * from './textPlacement';
 export * from './ossiaBelow';
@@ -15,3 +17,4 @@ export * from './verifyBlankStaff';
 export * from './verifyAbsolutePitch';
 export * from './restPlacement';
 export * from './consolidateSameKeyHolds';
+export * from './trueTime';

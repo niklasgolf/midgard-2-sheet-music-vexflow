@@ -12,6 +12,8 @@ import {
 import type { Song } from '../song/types';
 import { engraveMidgardMeasure0 } from './engraveMeasure0';
 import { engraveMidgardOrdinaryMeasure } from './engraveMeasure1';
+import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
+import { hideMidgardFingeringDigits } from './notePresentation';
 import {
   applySpecialStaffRowPads,
   placeSpecialStaffText,
@@ -135,6 +137,7 @@ function engraveRowWithLayout(
               trebleMeasure: pair.treble,
               bassMeasure: pair.bass,
               forcedWidth,
+              composition,
             });
             hosts.push(m0.host);
           } else {
@@ -143,6 +146,7 @@ function engraveRowWithLayout(
               context,
               layout,
               forcedWidth,
+              composition,
             });
             hosts.push(m0.host);
           }
@@ -180,6 +184,13 @@ function engraveRowWithLayout(
       textConflicts.push(...result.conflicts);
       topPad = Math.max(topPad, result.topPad);
       bottomPad = Math.max(bottomPad, result.bottomPad);
+    }
+
+    // Colored mode: hide fingering digits after text placement wraps FretHandFinger groups.
+    if (isColoredNoteheadsOn()) {
+      for (const host of hosts) {
+        hideMidgardFingeringDigits(host.getSvg());
+      }
     }
 
     for (const host of hosts) {

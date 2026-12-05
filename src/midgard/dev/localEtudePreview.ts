@@ -9,6 +9,7 @@ import { convertMusicXmlScoreToSong } from '../musicxml/convert';
 import { interpretMusicXml } from '../musicxml/interpret';
 import { loadMusicXmlText } from '../musicxml/mxl';
 import type { Song } from '../song/types';
+import { withEtudeOpeningFingerings } from './etudeOpeningFingerings';
 
 /** Served only by the Vite `midgard-dev-mxl` middleware (see vite.config.ts). */
 export const DEV_ETUDE_MXL_URL = '/__midgard_dev__/etude-op10-no3.mxl';
@@ -41,7 +42,8 @@ export async function loadLocalEtudeComplete(): Promise<Song | null> {
       songId: ETUDE_COMPLETE_SONG_ID,
       pageLayout: 'a4-portrait',
     });
-    return song;
+    // Dev-only: JSON-matched fingering sample for M0–M5 (M6+ undecided = white).
+    return withEtudeOpeningFingerings(song);
   } catch {
     return null;
   }

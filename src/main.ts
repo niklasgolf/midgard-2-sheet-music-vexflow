@@ -13,6 +13,7 @@ import {
 } from './midgard/engraving';
 import { barFromNoteId } from './midgard/engraving/noteIds';
 import { mountScoreWorkspace } from './midgard/inspector';
+import { mountColoredNoteheadsToggle } from './midgard/ui/coloredNoteheadsToggle';
 import { mountDataInspectorToggle } from './midgard/ui/dataInspectorToggle';
 import { mountMaximizedStaffToggle } from './midgard/ui/maximizedStaffToggle';
 import {
@@ -52,6 +53,7 @@ import {
 } from './midgard/dev/localEtudePreview';
 import {
   TITLE_SPACE_BLOCK_HEIGHT_MM,
+  midgardSlotHeightPx,
   songUsesA4Portrait,
 } from './midgard/layout/a4Pages';
 import { mountSongLibrary } from './midgard/ui/songLibrary';
@@ -72,8 +74,13 @@ import {
   MIDGARD_SEMITONE,
   MIDGARD_SPACE,
   MIDGARD_STAFF_HEIGHT,
-  SPECIAL_STAFF_LEFT_HAND_COLOR,
-  SPECIAL_STAFF_RIGHT_HAND_COLOR,
+  CLASSIC_SPECIAL_STAFF_LEFT_HAND_COLOR,
+  CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR,
+  MIDGARD_FINGER_FILL,
+  MIDGARD_MUSICAL_INK,
+  MIDGARD_NOTEHEAD_OUTLINE_WIDTH,
+  getColoredNoteheadsMode,
+  isColoredNoteheadsOn,
   annotationEffectiveBox,
   inkRespectsMargins,
   measureMusicalInk,
@@ -1372,7 +1379,7 @@ async function renderSong(
         titleBlocksDom === titleSpaceBlocks &&
         !titleOnLaterPages &&
         !titleOnRight
-        ? `ok: title space=${titleSpaceBlocks} blank block(s) only at top of page-1 left (${TITLE_SPACE_BLOCK_HEIGHT_MM}mm each)`
+        ? `ok: title space=${titleSpaceBlocks} blank slot(s) only at top of page-1 left (${midgardSlotHeightPx()}px / ~${TITLE_SPACE_BLOCK_HEIGHT_MM}mm each)`
         : `fail: title space placement (want=${titleSpaceBlocks}, page1Left=${snap?.titleBlocksOnPage1}, dom=${titleBlocksDom}, later=${titleOnLaterPages}, right=${titleOnRight})`
     );
     results.push(
@@ -2015,9 +2022,20 @@ async function renderSong(
   }
 
   results.push(
-    SPECIAL_STAFF_LEFT_HAND_COLOR === '#185C37' && SPECIAL_STAFF_RIGHT_HAND_COLOR === '#502568'
-      ? 'ok: temporary hand colors are Forest Green / Deep Purple presentation constants'
-      : 'fail: hand color constants incorrect'
+    CLASSIC_SPECIAL_STAFF_LEFT_HAND_COLOR === '#185C37' &&
+      CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR === '#502568' &&
+      MIDGARD_MUSICAL_INK === '#000000' &&
+      MIDGARD_NOTEHEAD_OUTLINE_WIDTH === 5.0 &&
+      MIDGARD_FINGER_FILL['1'] === '#8A2BE2' &&
+      MIDGARD_FINGER_FILL['2'] === '#B6DDFE' &&
+      MIDGARD_FINGER_FILL['5'] === '#DC143C'
+      ? 'ok: midGard classic + quiet colored (black ink, tight rim, fingering fills) constants'
+      : 'fail: hand/fingering color constants incorrect'
+  );
+  results.push(
+    isColoredNoteheadsOn()
+      ? `ok: Colored noteheads mode=${getColoredNoteheadsMode()} (startup default on)`
+      : `fail: Colored noteheads expected on at startup, got ${getColoredNoteheadsMode()}`
   );
   results.push(
     Number.isFinite(midgardNoteY(MIDI_C4))
@@ -2325,6 +2343,7 @@ async function main(): Promise<void> {
 
   // Mount UI and engrave before long verification so a hung probe cannot blank the sheet.
   let titleSpaceBlocks: TitleSpaceBlocks = TITLE_SPACE_DEFAULT;
+  let activeSong: Song = startupSong;
   const library = mountSongLibrary({
     container: libraryRoot,
     repository: repo,
@@ -2334,6 +2353,7 @@ async function main(): Promise<void> {
       : undefined,
     selectedId: startupSong.header.id,
     onSelect: async (song) => {
+      activeSong = song;
       activeInspector?.dispose();
       setPreviewBanner(app, song);
       const live: string[] = [];
@@ -2367,32 +2387,54 @@ async function main(): Promise<void> {
     libraryRow: library.getRow(),
     appRoot: app,
   });
+  const coloredNoteheadsToggle = mountColoredNoteheadsToggle({
+    libraryRow: library.getRow(),
+    appRoot: app,
+    onChange: async () => {
+      // Presentation-only: re-engrave midGard (and traditional) with the same Song.
+      activeInspector?.dispose();
+      const live: string[] = [];
+      activeInspector = await renderSong(activeSong, workspace, live, false, titleSpaceBlocks);
+      reportVerification(
+        [`note: Colored noteheads → ${getColoredNoteheadsMode()}`, ...live],
+        'midGard verification (colored noteheads)'
+      );
+    },
+  });
   results.push(
     titleSpaceControl.button.isConnected &&
       titleSpaceControl.getBlocks() === TITLE_SPACE_DEFAULT
-      ? `ok: Title space control mounted (default=${TITLE_SPACE_DEFAULT}; block height=${TITLE_SPACE_BLOCK_HEIGHT_MM}mm)`
+      ? `ok: Title space control mounted (default=${TITLE_SPACE_DEFAULT}; slot height=${midgardSlotHeightPx()}px ≈ ${TITLE_SPACE_BLOCK_HEIGHT_MM}mm nominal)`
       : 'fail: Title space control missing or wrong default'
   );
   results.push(
     maximizedStaffToggle.button.isConnected &&
-      maximizedStaffToggle.button.nextElementSibling === dataInspectorToggle.button &&
+      maximizedStaffToggle.button.nextElementSibling === coloredNoteheadsToggle.button &&
+      coloredNoteheadsToggle.button.nextElementSibling === dataInspectorToggle.button &&
       dataInspectorToggle.button.nextElementSibling === framesToggle.button
-      ? 'ok: toolbar order Maximized staff · Data inspector · Measure frames'
+      ? 'ok: toolbar order Maximized staff · Colored noteheads · Data inspector · Measure frames'
       : 'fail: toolbar button order incorrect'
   );
   results.push(
     maximizedStaffToggle.getMode() === 'off' &&
+      coloredNoteheadsToggle.getMode() === 'on' &&
       dataInspectorToggle.getMode() === 'off' &&
       framesToggle.getMode() === 'sheet'
-      ? 'ok: all three toggles start inactive (minimized staff, inspector hidden, frames off)'
-      : `fail: startup modes max=${maximizedStaffToggle.getMode()} inspector=${dataInspectorToggle.getMode()} frames=${framesToggle.getMode()}`
+      ? 'ok: startup toggles — minimized staff, Colored noteheads on, inspector hidden, frames off'
+      : `fail: startup modes max=${maximizedStaffToggle.getMode()} colored=${coloredNoteheadsToggle.getMode()} inspector=${dataInspectorToggle.getMode()} frames=${framesToggle.getMode()}`
   );
   results.push(
     !app.classList.contains('data-inspector-on') &&
       !app.classList.contains('maximized-staff-on') &&
-      !app.classList.contains('measure-frames-on')
-      ? 'ok: #app has no inspector / maximized / frames classes at startup'
+      !app.classList.contains('measure-frames-on') &&
+      app.classList.contains('colored-noteheads-on')
+      ? 'ok: #app has colored-noteheads-on; no inspector / maximized / frames at startup'
       : 'fail: unexpected #app presentation classes at startup'
+  );
+  results.push(
+    coloredNoteheadsToggle.button.getAttribute('aria-pressed') === 'true'
+      ? 'ok: Colored noteheads toggle aria-pressed=true at startup'
+      : 'fail: Colored noteheads toggle should start pressed'
   );
   results.push(
     framesToggle.button.getAttribute('aria-pressed') === 'true' ||
