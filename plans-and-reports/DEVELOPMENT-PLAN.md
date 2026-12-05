@@ -1,7 +1,7 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase G2 complete — MusicXML extraction + musical IR (Étude M0/M1 verified); awaiting approval before G3.  
-**Date:** 2026-11-29  
+**Status:** Phase G3 complete — Étude opening preview (M0–M1) as validated Song in traditional + midGard; next is G4 (complete Étude on portrait A4 pages).  
+**Date:** 2026-12-05  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
 **Phase B detail:** See `PHASE-B-REPORT.md`  
@@ -28,7 +28,7 @@
 **Phase F6 detail:** See `PHASE-F6-REPORT.md`  
 **Phase G1 detail:** See `PHASE-G1-REPORT.md`  
 **Phase G2 detail:** See `PHASE-G2-REPORT.md`  
-**Phase G3 detail:** See `PHASE-G3-REPORT.md` (checkpoint; update in place as G3 continues)
+**Phase G3 detail:** See `PHASE-G3-REPORT.md` (complete for opening-preview scope)
 
 **Plans and reports:** All phase plans and reports (`DEVELOPMENT-PLAN.md`, `PHASE-*-PLAN.md`, `PHASE-*-REPORT.md`) live under `plans-and-reports/`. Keep new phase plans and reports there (do not add them at the project root).
 
@@ -225,15 +225,21 @@ Documented now; **not** implemented in the first milestone:
 
 Later: study previous midGard for multi-SVG strategies. Until then, prefer **intra-measure** decorations only; skip or stub cross-bar ones.
 
-### 2.8 Page composition — deferred
+### 2.8 Page composition — Phase G4 (Étude)
 
-Eventually HTML/CSS will place measures into systems:
+Ballade already uses `header.measureRows` for on-screen row groups. **Phase G4** promotes that idea to **portrait A4 pages** for the **complete Étude**, in **both** notation systems:
 
-- System 1: **0** then 1–6 · System 2: 7–12 · …  
+| Rule | Detail |
+|------|--------|
+| Atomic unit | Still **one measure = one DIV = one SVG** |
+| Rows | Complete measure rows form from those DIVs/SVGs |
+| Pages | Complete rows flow onto portrait A4 pages |
+| Dual columns | **midGard pages stack on the left**; **traditional pages stack on the right** |
+| Page breaks | **Independent** per notation system (midGard and traditional may break at different row boundaries) |
+| On screen | Thin **red page outlines** show page boundaries |
+| Print | **One notation at a time**; page outlines are **not** printed |
 
-Measure 0 sits at the start of system 1 (and conceptually at the start of the song). Later systems may show clefs/key again at line starts — that is a separate “system indent / courtesy signatures” topic, not Measure 0.
-
-That stage must **not** complicate the initial per-measure engraver.
+Older plan language that split “first complete musical row” (former G4) and “complete Étude composition” (former G5) is **superseded**: G4 now means the **full Étude on A4 pages** in both systems. Import permanence / general import UI remain later (post-G3 deferred work; not a G4 prerequisite to start page layout).
 
 ### 2.9 Folder structure
 
@@ -323,7 +329,8 @@ What we must change is the **host & coordinate model**, not the core Formatter/n
 | **Original VexFlow functionality** (port faithfully) | EasyScore, Voice, ticks/`Fraction`, StaveNote, Stem, Beam, Accidental, System, Formatter, glyphs/Bravura, clef/key/time modifiers, Tuplet, GraceNote, … |
 | **Necessary SVG-only adaptations** | No Canvas backend; SVG-native `Element.measureText` / metrics cache; SVG-only `Renderer` entry |
 | **Necessary midGard architectural adaptations** | Per-measure DIV/SVG host; local coordinates; Factory/context lifecycle per measure; **Measure 0** vs ordinary measures (display vs context); content-sized M0 width; no artificial barline between Type A M0 and M1 |
-| **Deferred** | Cross-measure slurs/ties/hairpins/pedals; HTML/CSS page/systems composition; title/dedication/lettering; ossia; mid-piece signature changes; full 24-measure gallery polish |
+| **Deferred / later phases** | Cross-measure slurs/ties/hairpins/pedals; title/dedication/lettering; mid-piece signature changes |  
+| **Phase G4** | Portrait A4 page composition for the complete Étude (both notation systems; see §2.8) |
 
 ---
 
@@ -524,23 +531,24 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **F6** | All Song rows on Special Staff; minimized default; inspector hidden by default | **Done** — see `PHASE-F6-REPORT.md` |
 | F7+ | Mathematical time / further hand distinction / continuation (later) | Not started |
 
-### Phase G — MusicXML import
+### Phase G — MusicXML import & Étude pages
 
 | Step | Goal | Status |
 |------|------|--------|
 | **G1** | Investigate MXL / MusicXML / OSMD / Song mapping; architecture decision | **Done** — see `PHASE-G1-REPORT.md` |
-| **G2** | MXL extraction + MusicXML → importer IR; M0/M1 verification | **Done** — see `PHASE-G2-REPORT.md` (awaiting approval) |
-| G3 | Song translation M0+M1 + Type B anacrusis engraving | Not started |
-| G4 | First complete musical row | Not started |
-| G5 | Complete Étude composition | Not started |
-| G6 | IndexedDB + Song Library integration | Not started |
+| **G2** | MXL extraction + MusicXML → importer IR; M0/M1 verification | **Done** — see `PHASE-G2-REPORT.md` |
+| **G3** | IR → Song (M0+M1) + Type B engraving in traditional + midGard; local Étude auto-preview | **Done** — see `PHASE-G3-REPORT.md` |
+| **G4** | **Complete Étude** on **portrait A4 pages** in **both** notation systems (measure DIVs → rows → pages; midGard left / traditional right; independent breaks; on-screen red outlines; print one notation without outlines) | **Not started** — supersedes older “first row” / “complete Étude” split |
+| Later | General MusicXML import UI; permanent IndexedDB for imports; cross-bar tie graphics | Deferred (called out in G3 remaining limitations) |
+
+**G3 verified highlights (opening preview):** scientific MIDI octave fix; white-field rests; green LH stems down; chromatic same-key longer-hold omit (Song + traditional keep both events); `verify:g2` / `verify:g3` / `tsc` / production build green. Preview remains **in memory** only.
 
 ### Phase D — Deferred (explicitly later)
 
 | Step | Goal |
 |------|------|
 | D1 | Cross-boundary **continuation markings** (midGard-designed; not traditional slur/tie priority) + remaining multi-SVG spans |
-| D2 | HTML/CSS system & page composition polish (row plan already in `header.measureRows`) |
+| D2 | Further page/system polish beyond G4 Étude A4 (Ballade / multi-song page UX as needed) |
 | D3 | Title, dedication, tempo, composer lettering (header already stores text) |
 | D4 | Cross-SVG continuous polish (ossia data + draw already in C1.1 for M3) |
 | D5 | Convex `SongRepository`; interactive editor |
@@ -601,15 +609,18 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase F6** — All Song rows; minimized + notation-first defaults  
 - [x] **Phase G1** — MusicXML import investigation (Étude Op. 10 No. 3)  
 - [x] **Phase G2** — MXL extraction + musical IR; Étude M0/M1 verified (`npm run verify:g2`)  
-- [ ] **Phase G3** — IR → Song (M0+M1) + Type B anacrusis engraving  
-- [ ] **Phase D** — Continuation markings / page polish / Convex / editor  
+- [x] **Phase G3** — IR → Song (M0+M1) + Type B traditional/midGard; Étude opening preview (`npm run verify:g3`)  
+- [ ] **Phase G4** — Complete Étude on portrait A4 pages (both notation systems; independent page breaks)  
+- [ ] **Phase D** — Continuation markings / remaining multi-SVG spans / Convex / editor  
+- [ ] Later — General MusicXML import UI; IndexedDB permanence for imports; cross-bar tie graphics  
 
 ---
 
-## 13. Approval ask
+## 13. Next phase
 
-Phase **G2** is ready for review.  
-Confirm MXL extraction, rational timing IR, and the M0/M1 dumps in `PHASE-G2-REPORT.md` before Song conversion / Type B engraving (G3).
+Phase **G3** is closed for the agreed opening-preview scope (`PHASE-G3-REPORT.md`).  
+
+**Next:** Phase **G4** — complete Étude on portrait A4 pages in both the midGard and traditional views (rows of measure DIV/SVGs flowing onto pages; midGard page stack left, traditional right; independent breaks; thin red on-screen page outlines; print one notation at a time without outlines).
 
 ---
 

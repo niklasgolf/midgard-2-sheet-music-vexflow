@@ -1,32 +1,32 @@
-# Phase G3 Report — IR → Song, Type B Engraving, Étude Preview (Checkpoint)
+# Phase G3 Report — IR → Song, Type B Engraving, Étude Opening Preview
 
 **Project:** midGard Sheet Music v2  
 **Date:** 2026-12-05  
-**Status:** Checkpoint — core G3 path working; more G3 work remains  
-**Baseline:** Phase G2 MusicXML IR approved (`80a68da` era); this report documents progress on top of that IR  
+**Status:** **Complete** for the agreed opening-preview scope (Étude M0–M1)  
+**Baseline:** Phase G2 MusicXML IR approved; G3 converts that IR to a validated `Song` and engraves both notation systems  
 **Primary target:** `mxl-files/f-chopin-etude-in-e-major-op10-no3-tristesse.mxl` (gitignored; never bundled)
 
-> **Checkpoint note:** Update this same file as Phase G3 continues (IndexedDB permanence, cross-bar ties, general import UI, further Type B polish). Do not treat “checkpoint” as “G3 closed.”
+> **Scope closed:** G3 delivers the local Étude MXL → Song → traditional + midGard M0–M1 path in the normal app. General import UI, permanent IndexedDB storage, and cross-bar tie graphics remain **deferred** (not G3 blockers). Phase G4 takes the complete Étude onto portrait A4 pages.
 
 ---
 
-## 1. Summary
+## 1. Final result (opening-preview scope)
 
-Phase G3 takes the G2 temporary MusicXML IR and produces a real `Song`, then engraves **Type B** (anacrusis) Measure 0–1 in both the traditional and midGard chromatic views, and opens that preview in the normal app during local development.
+In local development, the original Étude MXL **automatically loads**, converts through the G2 IR into **one validated `Song`**, and displays **Measure 0–1** in both the **traditional** and **midGard chromatic** views (midGard column left of traditional), using the same Song object for both.
 
-Delivered so far:
+Delivered and verified:
 
 1. **Reusable IR → Song converter** — piece-agnostic; no Étude/Ballade identity branches.  
 2. **CLI verification** — `npm run verify:g3` (Étude M0–M1 + synthetic Type B).  
-3. **Traditional Type B engraving** — signatures + pickup music in one DIV/SVG; voice fill uses `measure.span`.  
+3. **Traditional Type B engraving** — signatures + pickup in one DIV/SVG; voice fill uses `measure.span`.  
 4. **midGard Type B Special Staff** — same Song; key-aware Measure 0; pickup + ordinary M1; adaptive minimize.  
 5. **Dev-only Étude startup preview** — in-memory Song Library entry; Vite middleware serves the ignored MXL.  
-6. **Chromatic octave correction** — VF `intValue` vs scientific MIDI boundary fix; absolute B3↔clef checks.  
-7. **White-field rest placement** — rests have no pitch; glyphs sit in white gaps, not pink/blue bands.
+6. **Chromatic octave correction** — VF `intValue` vs scientific MIDI (`+12`); absolute B3↔clef checks.  
+7. **White-field rest placement** — rests have no pitch; glyphs sit in white gaps, not pink/blue bands.  
+8. **Green left-hand stems down** — every stemmed green note/chord on the chromatic staff stems downward (all songs; pickup and ordinary; min and max); purple stem policy unchanged; stemless notes stay stemless.  
+9. **Same-key longer-hold rule (chromatic only)** — same hand + exact onset + same sounding key → draw the longer hold, silence the shorter (no replacement rest). Song and traditional keep both events.
 
-**Not done yet (see §11):** IndexedDB permanence for imports, general MusicXML import UI, cross-bar tie graphics, midGard phrase slurs (out of design for chromatic view).
-
-**Automated verification (this checkpoint):**
+**Automated verification (G3 close-out):**
 
 | Command | Result |
 |---------|--------|
@@ -37,7 +37,7 @@ Delivered so far:
 
 ---
 
-## 2. Files created / modified (checkpoint inventory)
+## 2. Files created / modified (G3 inventory)
 
 ### Converter & G3 verification (`src/midgard/musicxml/`)
 
@@ -61,7 +61,7 @@ Delivered so far:
 | `engraving/ordinaryMeasure.ts` | `makeVoiceFromSpec(..., voiceTime)` for `span` |
 | `engraving/fromComposition.ts` | Pickup index → ordinary measure mapping |
 
-### midGard Special Staff (Type B + pitch/rest)
+### midGard Special Staff (Type B + pitch / rest / stems / same-key)
 
 | File | Role |
 |------|------|
@@ -70,7 +70,8 @@ Delivered so far:
 | `specialStaff/engraveMeasure1.ts` | Ordinary measures; `voiceTime` from `span` |
 | `specialStaff/engraveSong.ts` | Row orchestration; anacrusis loads `composition[pickupIndex]` |
 | `specialStaff/pitch.ts` | **Scientific MIDI** from VF keys (`intValue + 12`) |
-| `specialStaff/remapToMidgard.ts` | Shared RH/LH remap + hand colors |
+| `specialStaff/remapToMidgard.ts` | Shared RH/LH remap, hand colors, LH stem-down policy |
+| `specialStaff/consolidateSameKeyHolds.ts` | Same-hand same-onset same-MIDI → keep longer hold |
 | `specialStaff/restPlacement.ts` | White-field rest placement + post-draw nudge |
 | `specialStaff/verifyAbsolutePitch.ts` | Absolute pitch / rest verification helpers |
 | `specialStaff/staffLayout.ts` | Minimize uses Song key + Type B pickup midis |
@@ -94,7 +95,7 @@ MXL remains under ignored `mxl-files/`; never copied into `public/` or the produ
 
 ---
 
-## 3. Architecture (checkpoint)
+## 3. Architecture
 
 ```text
 MXL / MusicXML bytes
@@ -111,7 +112,8 @@ MXL / MusicXML bytes
         ├──────────────────────┐
         ▼                      ▼
  Traditional Type B         midGard Special Staff
- (songEngraver)             (engraveMidgard* + capabilities)
+ (songEngraver)             (engraveMidgard* + remap +
+                            stem-down + same-key hold)
         │                      │
         └──────────┬───────────┘
                    ▼
@@ -131,7 +133,7 @@ Dev startup path: `loadLocalEtudeOpeningPreview()` → memory catalogue entry �
 - **Caller selects range** — `openingMeasureCount` (Étude preview uses `2` → M0+M1).  
 - **Type B detection** — first measure with music shorter than active meter → `measure0.kind === 'anacrusis'`, pickup at `compositionMeasureIndex`.  
 - **Voice fill vs displayed meter** — pickup `span` is VF voice time (`1/8`); stave/context keep active meter (`2/4`).  
-- **Multi-voice** — staff voices preserved (Étude M1: 2 treble + 2 bass); unequal chords rejected; overlapping same-pitch different durations kept as separate voices.  
+- **Multi-voice** — staff voices preserved (Étude M1: 2 treble + 2 bass); unequal chords rejected; overlapping same-pitch different durations kept as separate voices in the **Song**.  
 - **Open ties** — diagnostics recorded for ties that leave the preview window; no dangling span objects inside the slice.
 
 ### Étude Song expectations encoded in `verify:g3` (**79 passed**)
@@ -156,9 +158,9 @@ Synthetic Type B (inline MusicXML, no MXL file) also passes: 3/4 meter, quarter 
 - Measure 0 policy `anacrusis` → one host: clefs, key, meter **and** pickup music from `composition[pickupIndex]`.  
 - Ordinary measures use `compositionIndexForOrdinaryMeasure` (ordinary 1 → index after pickup).  
 - Voice construction uses `measure.span` when set (`makeVoiceFromSpec` `voiceTime`).  
-- Traditional engraving was **not** changed to accommodate chromatic layout; Type B traditional path stands on its own.
+- Traditional engraving was **not** changed for chromatic layout rules (octave remap, stem-down force, same-key omit).  
 
-**Verified visually** in the normal app: Étude traditional M0–M1 match the expected pickup + four-voice M1 relative to the printed score (user-confirmed traditional correctness). Cross-bar ties are **not** drawn (deferred).
+**Verified visually** in the normal app: Étude traditional M0–M1 match the expected pickup + four-voice M1 relative to the printed score. Both overlapping E2 and B1 duration pairs remain drawn. Cross-bar ties are **not** drawn (deferred).
 
 ---
 
@@ -168,7 +170,7 @@ Synthetic Type B (inline MusicXML, no MXL file) also passes: 3/4 meter, quarter 
 
 - Same imported `Song` as traditional.  
 - Measure 0: G-clef @ G4, F-clef @ F3, key signature from `context.key` (E → four sharps; Ballade Ab → four flats), meter once; Type B adds pickup voices with `span`.  
-- Measure 1: ordinary chromatic remap; all four voices.  
+- Measure 1: ordinary chromatic remap; all four voices (after same-key consolidation on the chromatic view only).  
 - One DIV + one SVG per measure; continuous row (`flex` / `nowrap`).  
 - Blue/pink groups, hand colors, adaptive minimize/maximize preserved.  
 - No phrase slurs on midGard; no cross-bar tie graphics.
@@ -208,15 +210,37 @@ With scientific MIDI and the absolute axis (semitone = 5):
 
 Also checked: C4↔C♯4 = 5; C4↔C5 = 60; E2 identical for treble/bass clef argument; Ballade M1 Eb4 notehead landed on `layoutNoteY(63)`; minimize preserves B3↔clef distances via shared `yOffset`.
 
-### White-field rest rule
+### White-field rest rule (**verified**)
 
 - A rest has timing and voice color but **no pitch**.  
 - Place the visible rest glyph entirely in a **white** field (gaps between colored groups, or external white if needed)—never inside pink/blue bands.  
 - Keep rhythmic X, duration, and hand color.  
 - Prefer a nearby internal gap that avoids pitched note Ys; nudge after draw if needed.  
-- **Ink-bound estimate:** SMuFL rest `getBBox()` often reports a huge em-box (e.g. height ≈ 160). Fitting uses a tight ink rectangle: **mid ± 8** (height 16) when raw height > 40 (`restInkRect`).  
+- **Ink-bound estimate:** SMuFL rest `getBBox()` often reports a huge em-box; fitting uses a tight ink rectangle: **mid ± 8** when raw height > 40 (`restInkRect`).  
 
-**Étude pickup (verified by measurement):** LH rest mid Y ≈ **165.5** in the white gap between groups 3 and 4 (minimized), clear of purple B3 at 120.5.
+**Étude pickup:** LH rest mid Y ≈ **165.5** in the white gap between groups 3 and 4 (minimized), clear of purple B3 at 120.5.
+
+### Green left-hand stems down (**verified**)
+
+- Shared midGard path: LH voice specs force `stem: 'down'`; `forceLeftHandStemsDown` after remap and after every `system.format()`.  
+- Uses the same left/right hand classification as green/purple coloring.  
+- Applies at every pitch (including green above purple or shared onset/pitch across voices).  
+- Purple stem behavior preserved; stemless notes stay stemless.  
+- Flags and beams follow downward stems; overlapping voices remain independent.  
+- Confirmed on Étude and Ballade, minimized and maximized; traditional unchanged.
+
+### Same-key longer-hold rule (**verified** on Étude M1 examples)
+
+Chromatic engraving only (`consolidateSameKeyHolds`):
+
+- Compare exact musical onset, sounding MIDI, and duration within one hand.  
+- When a shorter hold shares onset + key with a longer hold, silence the shorter (keep duration for alignment; **no** replacement rest).  
+- Scrub silenced notes from beams so no stray noteheads, stems, flags, or beam fragments remain.  
+- Do **not** apply to staggered onsets, equal durations, or different hands.  
+- Chords: omit only the redundant pitch.  
+- Preserve candidates with distinct physical instructions or tie continuations past the longer hold (unless transferable onto the retained note).
+
+**Étude M1 examples (verification only):** green E2 at onset `0` and green B1 at onset `1/4` each appear as sixteenth + quarter in separate Song voices. midGard draws the quarters and omits the sixteenths; subsequent B2 accompaniment notes keep their onsets. Song + traditional still show both events (`verify:g3` still asserts both E2 / both B1). App check: midGard M1 green drawn notes = **6** (not 8); beam stems = **4** all down; quarter stems down.
 
 ---
 
@@ -231,11 +255,11 @@ Also checked: C4↔C♯4 = 5; C4↔C5 = 60; E2 identical for treble/bass clef ar
 | Production | Loader returns `null`; no MXL in bundle (`npm run build` verified) |
 | Persistence | **In memory only** — closing the tab / new session without the MXL path falls back to Ballade |
 
-This is **not** IndexedDB integration. A prior temporary file-picker import path was superseded by the auto-startup preview for this checkpoint; a general import UI remains deferred.
+This is **not** IndexedDB integration. A general MusicXML import UI remains deferred.
 
 ---
 
-## 8. Verification results (this checkpoint)
+## 8. Verification results (G3 close-out)
 
 ### CLI / build (**passing**)
 
@@ -257,6 +281,8 @@ This is **not** IndexedDB integration. A prior temporary file-picker import path
 | Absolute B3 ↔ F3/G4 distances (30 / 40) | Verified by SVG measurement |
 | Rest in white gap on Étude pickup | Verified by Y measurement + white-zone test helpers |
 | Ballade Eb4 absolute Y after octave fix | Verified (`dist` to expect = 0) |
+| Green LH stems down (Étude + Ballade; min + max) | Verified (geometry / stem paths) |
+| Same-key omit E2/B1 sixteenths; keep quarters + B2s | Verified (6 green heads; 4 beam stems; traditional unchanged) |
 | Traditional Étude vs printed score (user) | Traditional confirmed correct; Song not altered for chromatic |
 
 ### Known non-passing / out-of-scope console noise (**not claimed as G3 pass**)
@@ -273,35 +299,36 @@ Do **not** treat those console failures as G3 converter/engraving regressions wi
 
 ## 9. Ballade regression
 
-| Area | Checkpoint status |
-|------|-------------------|
+| Area | Status |
+|------|--------|
 | Type A signatures-only Measure 0 | Still engraved; Ab flats via key-aware anchors (4 flats measured) |
 | Traditional M0–M24 Ballade layout | Still loads from seed / library |
 | midGard Special Staff all rows | Still renders when Ballade selected |
-| Minimize group set | Now follows **scientific** sounding MIDI from the Song; hardcoded “groups 2–5 only” expectation replaced with `minimizeStaffLayoutForRow` plan comparison |
-| Octave fix shared | Ballade notes shifted up one octave on the chromatic staff relative to the pre-fix bug (correct absolute register) |
+| Minimize group set | Follows **scientific** sounding MIDI from the Song |
+| Octave fix shared | Ballade notes on the chromatic staff in the correct absolute register |
+| Green stems down | Applied on Ballade midGard as well (0 green up-stems in DOM sample) |
 
 ---
 
 ## 10. Visual review notes
 
 - Étude midGard M0: clefs, E major sharps, 2/4, purple B3 eighth, green eighth rest in white gap.  
-- Étude midGard M1: four voices, hand colors, dense stems (chromatic axis); no phrase slurs.  
-- Traditional M0–M1: pickup + polyphony readable; brace/clefs/key/meter as expected.  
-- Chromatic B3 sits on the lower blue group’s top line—that is the correct absolute position vs G4/F3, even though it looks “lower” than a traditional treble middle-line B3.  
-- Long chromatic stems and busy M1 columns remain a visual characteristic of the unified staff, not an octave error.
+- Étude midGard M1: four voices (after same-key consolidation on chromatic), hand colors, green stems down; no phrase slurs.  
+- Traditional M0–M1: pickup + polyphony readable; brace/clefs/key/meter as expected; both E2/B1 duration pairs visible.  
+- Chromatic B3 sits on the lower blue group’s top line—that is the correct absolute position vs G4/F3.  
+- Long chromatic stems remain a visual characteristic of the unified staff, not an octave error.
 
 ---
 
-## 11. Deferred / next within G3 (or later)
+## 11. Remaining limitations (deferred beyond G3)
 
 | Item | Status |
 |------|--------|
-| **IndexedDB permanence** for imported / preview Songs | Pending — current preview is in-memory only |
-| **General MusicXML import UI** (picker / catalogue write) | Pending |
+| **Preview permanence** | Still **in memory** only — not written to IndexedDB |
+| **General MusicXML import UI** (picker / catalogue write) | Deferred |
 | **Cross-bar tie graphics** | Deferred (open-tie diagnostics exist in Song conversion) |
 | **Phrase slurs on midGard** | Out of chromatic-view design for now |
-| Further Type B songs / longer opening slices | Converter supports `openingMeasureCount`; UI range UX later |
+| Longer opening slices / full Étude | Converter supports `openingMeasureCount`; **full piece → G4** |
 | Rest placer polish on denser multi-rest measures | Rule + ink estimate in place; more visual QA as repertoire grows |
 
 ---
@@ -314,17 +341,23 @@ Do **not** treat those console failures as G3 converter/engraving regressions wi
 | Traditional + midGard Type B engraving from one Song | **Verified** in app |
 | Dev Étude auto-preview (memory, not IDB) | **Verified** |
 | Chromatic octave root cause + B3 30/40 distances | **Verified** |
-| White-field rest on Étude pickup | **Verified** (measurement + helpers) |
+| White-field rest on Étude pickup | **Verified** |
+| Green LH stems down | **Verified** |
+| Same-key longer-hold on chromatic; Song/traditional keep both | **Verified** |
 | Production build excludes MXL | **Verified** |
-| IndexedDB import round-trip | **Not done** |
-| Cross-bar ties drawn | **Not done** |
+| IndexedDB import round-trip | **Not done** (deferred) |
+| Cross-bar ties drawn | **Not done** (deferred) |
+| Complete Étude / A4 page composition | **Not G3** — **G4** |
 | All Ballade pedal/text console checks green | **Not claimed** |
 
 ---
 
-## 13. Stop (checkpoint)
+## 13. Close
 
-Phase G3 has a working end-to-end path: **MusicXML IR → Song → traditional Type B + midGard Type B → in-app Étude preview**, with the chromatic octave mapping corrected and rests constrained to white fields.
+Phase G3 is **complete** for the agreed opening-preview scope:
 
-**Continue in this report** as IndexedDB integration, import UI, and deferred graphics land.  
-No stash apply; this checkpoint was documented without staging, committing, or pushing.
+**MusicXML IR → validated Song → traditional Type B + midGard Type B (octave-correct, white-field rests, green stems down, same-key longer holds) → in-app Étude M0–M1 preview.**
+
+Next phase: **G4 — complete Étude on portrait A4 pages** in both notation systems (see `DEVELOPMENT-PLAN.md`).
+
+No stash apply; this close-out was documented without staging, committing, or pushing.
