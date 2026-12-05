@@ -39,7 +39,16 @@ import {
   widthFromInk,
 } from './staffChrome';
 import { relocateMidgardOssiasBelow } from './ossiaBelow';
-import { colorHandNotes, remapMeasureHandsToMidgard } from './remapToMidgard';
+import {
+  collectTieSpansForConsolidation,
+  consolidateSameKeyHolds,
+} from './consolidateSameKeyHolds';
+import {
+  colorHandNotes,
+  forceLeftHandStemsDown,
+  midgardLeftHandVoiceSpec,
+  remapMeasureHandsToMidgard,
+} from './remapToMidgard';
 import { placeSpecialStaffRestsAfterDraw } from './restPlacement';
 import {
   FULL_STAFF_LAYOUT,
@@ -152,12 +161,29 @@ export function engraveMidgardOrdinaryMeasure(
     makeVoiceFromSpec(
       factory,
       score,
-      v,
+      midgardLeftHandVoiceSpec(v),
       options.context.bassClef,
       options.context.timeSignature,
       voiceTime
     )
   );
+
+  // Same hand + onset + sounding key: keep longer hold only (GhostNote keeps rhythm).
+  const tieSpans = collectTieSpansForConsolidation(options.composition);
+  consolidateSameKeyHolds({
+    voices: rhBuilt.map((b) => b.voice),
+    noteLists: rhBuilt.map((b) => b.notes),
+    hand: 'right',
+    clef: options.context.trebleClef,
+    tieSpans,
+  });
+  consolidateSameKeyHolds({
+    voices: lhBuilt.map((b) => b.voice),
+    noteLists: lhBuilt.map((b) => b.notes),
+    hand: 'left',
+    clef: options.context.bassClef,
+    tieSpans,
+  });
 
   const occupiedYs = remapMeasureHandsToMidgard(
     rhBuilt.flatMap((b) => b.notes),
@@ -222,6 +248,8 @@ export function engraveMidgardOrdinaryMeasure(
 
   ctx.clear();
   system.setContext(ctx).format();
+  // Formatter collision logic may flip stems; re-assert green LH down stems.
+  forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
   stave.setY(originY);
   for (const voice of allVoices) {
     for (const tickable of voice.getTickables()) tickable.setStave(stave);
@@ -263,6 +291,7 @@ export function engraveMidgardOrdinaryMeasure(
         if (leftPad > 0.5) {
           system.setX(MIDGARD_MARGIN_WIDTH + Math.ceil(leftPad));
           system.format();
+          forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
           stave.setY(originY);
           for (const voice of allVoices) {
             for (const tickable of voice.getTickables()) tickable.setStave(stave);

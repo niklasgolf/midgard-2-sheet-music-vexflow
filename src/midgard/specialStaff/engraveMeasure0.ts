@@ -32,7 +32,13 @@ import {
 } from './geometry';
 import { SPECIAL_STAFF_INTRO_COLOR } from './handColors';
 import { keySignatureAnchors } from './keySignatureAnchors';
-import { colorHandNotes, remapMeasureHandsToMidgard } from './remapToMidgard';
+import { consolidateSameKeyHolds } from './consolidateSameKeyHolds';
+import {
+  colorHandNotes,
+  forceLeftHandStemsDown,
+  midgardLeftHandVoiceSpec,
+  remapMeasureHandsToMidgard,
+} from './remapToMidgard';
 import { placeSpecialStaffRestsAfterDraw } from './restPlacement';
 import {
   inkRespectsMargins,
@@ -323,12 +329,26 @@ export function engraveMidgardMeasure0(
     makeVoiceFromSpec(
       factory,
       score,
-      v,
+      midgardLeftHandVoiceSpec(v),
       options.context.bassClef,
       options.context.timeSignature,
       voiceTime
     )
   );
+
+  // Same hand + onset + sounding key: keep longer hold only (GhostNote keeps rhythm).
+  consolidateSameKeyHolds({
+    voices: rhBuilt.map((b) => b.voice),
+    noteLists: rhBuilt.map((b) => b.notes),
+    hand: 'right',
+    clef: options.context.trebleClef,
+  });
+  consolidateSameKeyHolds({
+    voices: lhBuilt.map((b) => b.voice),
+    noteLists: lhBuilt.map((b) => b.notes),
+    hand: 'left',
+    clef: options.context.bassClef,
+  });
 
   const occupiedYs = remapMeasureHandsToMidgard(
     rhBuilt.flatMap((b) => b.notes),
@@ -386,6 +406,8 @@ export function engraveMidgardMeasure0(
 
   // Format once, then size to ink / forced width.
   system.format();
+  // Formatter collision logic may flip stems; re-assert green LH down stems.
+  forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
   stave.setY(originY);
   for (const voice of allVoices) {
     for (const tickable of voice.getTickables()) tickable.setStave(stave);
@@ -416,6 +438,7 @@ export function engraveMidgardMeasure0(
           })();
           system.setX(newMusicLeft);
           system.format();
+          forceLeftHandStemsDown(lhBuilt.flatMap((b) => b.notes));
           stave.setY(originY);
           for (const voice of allVoices) {
             for (const tickable of voice.getTickables()) tickable.setStave(stave);
