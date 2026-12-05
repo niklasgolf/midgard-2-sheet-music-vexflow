@@ -27,7 +27,10 @@
 **Phase F5.1 detail:** See `PHASE-F5.1-REPORT.md`  
 **Phase F6 detail:** See `PHASE-F6-REPORT.md`  
 **Phase G1 detail:** See `PHASE-G1-REPORT.md`  
-**Phase G2 detail:** See `PHASE-G2-REPORT.md`
+**Phase G2 detail:** See `PHASE-G2-REPORT.md`  
+**Phase G3 detail:** See `PHASE-G3-REPORT.md` (checkpoint; update in place as G3 continues)
+
+**Plans and reports:** All phase plans and reports (`DEVELOPMENT-PLAN.md`, `PHASE-*-PLAN.md`, `PHASE-*-REPORT.md`) live under `plans-and-reports/`. Keep new phase plans and reports there (do not add them at the project root).
 
 ---
 

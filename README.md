@@ -16,13 +16,16 @@ Current demo: the opening of Frédéric Chopin’s *Ballade No. 3 in A-flat majo
 
 ## Current status
 
+Architecture and phase progress: [`plans-and-reports/DEVELOPMENT-PLAN.md`](plans-and-reports/DEVELOPMENT-PLAN.md).
+
+
 | Phase | Status |
 |-------|--------|
-| **A** — SVG foundation, Bravura, `MeasureHost` | Complete (`PHASE-A-REPORT.md`) |
-| **B** — Measure 0 (Type A) + Measure 1 | Complete (`PHASE-B-REPORT.md`) |
+| **A** — SVG foundation, Bravura, `MeasureHost` | Complete (`plans-and-reports/PHASE-A-REPORT.md`) |
+| **B** — Measure 0 (Type A) + Measure 1 | Complete (`plans-and-reports/PHASE-B-REPORT.md`) |
 | **C** — Remaining Ballade measures | Not started |
 
-Phase B is a minimal side-by-side demonstration, not a full page layout engine. Known engraving/layout discrepancies vs the golden Ballade image are documented in `PHASE-B-REPORT.md`.
+Phase B is a minimal side-by-side demonstration, not a full page layout engine. Known engraving/layout discrepancies vs the golden Ballade image are documented in `plans-and-reports/PHASE-B-REPORT.md`.
 
 ## Requirements
 
@@ -54,9 +57,7 @@ src/
 licenses/                 # Third-party license texts
 NOTICE                    # Attribution summary
 LICENSE                   # midGard project license (MIT)
-PHASE-A-REPORT.md
-PHASE-B-REPORT.md
-DEVELOPMENT-PLAN.md
+plans-and-reports/        # Phase plans + reports (incl. DEVELOPMENT-PLAN.md)
 ```
 
 A local `reference/` directory may exist for private study of upstream VexFlow and Ballade assets. It is **gitignored** and **not required** to install, build, or run the application.

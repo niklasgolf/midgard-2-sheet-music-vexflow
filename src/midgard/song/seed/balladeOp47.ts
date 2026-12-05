@@ -338,7 +338,7 @@ export function buildBalladeSong(now = new Date().toISOString()): Song {
   };
 }
 
-/** Checklist rows for PHASE-C0-REPORT / runtime verification. */
+/** Checklist rows for plans-and-reports/PHASE-C0-REPORT / runtime verification. */
 export const BALLADE_CONVERSION_CHECKLIST: Array<{ item: string; status: 'complete' | 'partial' | 'excluded'; notes: string }> = [
   { item: '24 measures × 2 staves × voices', status: 'complete', notes: 'Compiled from BALLADE_BARS' },
   { item: 'Stable note IDs', status: 'complete', notes: 'r|l{bar}-{voice}-{index} injected into EasyScore / typed content' },
