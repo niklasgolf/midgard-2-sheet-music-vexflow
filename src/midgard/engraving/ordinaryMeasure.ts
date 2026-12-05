@@ -170,13 +170,27 @@ function buildNotesFromContent(
   return { notes, items };
 }
 
-/** Build one EasyScore voice from a stored Song voice spec (shared with Special Staff). */
+/** Auto-beam groups from the displayed meter (e.g. 2/4 → 1/4, 6/8 → 3/8). */
+function beamGroupsForMeter(timeSignature: string): Fraction[] {
+  const m = /^(\d+)\s*\/\s*(\d+)$/.exec(timeSignature.trim());
+  if (!m) return [new Fraction(1, 4)];
+  const beatValue = Number(m[2]);
+  if (beatValue === 8) return [new Fraction(3, 8)];
+  return [new Fraction(1, beatValue)];
+}
+
+/**
+ * Build one EasyScore voice from a stored Song voice spec (shared with Special Staff).
+ * @param timeSignature displayed meter (beam grouping / EasyScore defaults)
+ * @param voiceTime actual voice fill — pickup `span` (e.g. `1/8`); defaults to displayed meter
+ */
 export function makeVoiceFromSpec(
   factory: Factory,
   score: Score,
   spec: SerializableVoiceSpec,
   clef: string,
-  timeSignature: string
+  timeSignature: string,
+  voiceTime: string = timeSignature
 ) {
   const stem = spec.stem ?? 'auto';
   const built =
@@ -204,15 +218,12 @@ export function makeVoiceFromSpec(
       if (members.length) score.beam(members, { autoStem: false });
     }
   } else if (spec.autoBeam !== false && spec.autoBeam !== undefined) {
-    const groups =
-      timeSignature === '4/4'
-        ? [new Fraction(1, 4)]
-        : (fractionGroups(spec.autoBeam) ?? [new Fraction(3, 8)]);
+    const groups = fractionGroups(spec.autoBeam) ?? beamGroupsForMeter(timeSignature);
     if (built.notes.length) {
       score.autoBeam(built.notes, { groups });
     }
   } else if (spec.autoBeam === undefined || spec.autoBeam === true) {
-    const groups = timeSignature === '4/4' ? [new Fraction(1, 4)] : [new Fraction(3, 8)];
+    const groups = beamGroupsForMeter(timeSignature);
     if (built.notes.length) {
       score.autoBeam(built.notes, { groups });
     }
@@ -225,7 +236,8 @@ export function makeVoiceFromSpec(
   applyLowBassEntranceStem(clef, stem, built.notes);
   applyStemOverrides(spec, built.notes);
 
-  const voice = score.voice(built.items, { time: timeSignature });
+  // Pickup / anacrusis: voice fill uses measure.span; stave still shows timeSignature.
+  const voice = score.voice(built.items, { time: voiceTime });
   return { notes: built.notes, voice };
 }
 
@@ -323,7 +335,10 @@ export function renderOrdinaryMeasure(options: RenderOrdinaryMeasureOptions): Re
   ];
 
   for (const { measure, clef, hand } of hands) {
-    const built = measure.voices.map((v) => makeVoiceFromSpec(factory, score, v, clef, context.timeSignature));
+    const voiceTime = measure.span ?? context.timeSignature;
+    const built = measure.voices.map((v) =>
+      makeVoiceFromSpec(factory, score, v, clef, context.timeSignature, voiceTime)
+    );
     for (const b of built) allNotes.push(...b.notes);
 
     const stave = system.addStave({

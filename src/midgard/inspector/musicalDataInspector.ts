@@ -3,6 +3,7 @@
  * Sheet music is dimensionally authoritative; inspector never pushes row size.
  */
 
+import { songSupportsMidgardSpecialStaff } from '../song/capabilities';
 import { activeMeasureRows } from '../song/measureRows';
 import type { Song } from '../song/types';
 import {
@@ -29,7 +30,8 @@ export interface RowInspectorPanel {
 }
 
 export interface MusicalDataInspectorResult {
-  specialStaff: SpecialStaffPanel;
+  /** Null when the Song cannot yet use the chromatic Special Staff (e.g. Type B). */
+  specialStaff: SpecialStaffPanel | null;
   /** Paired midGard + traditional rows (dimensionally driven by traditional segments). */
   scoreStack: HTMLElement;
   musicStack: HTMLElement;
@@ -231,10 +233,12 @@ export function mountScoreWorkspace(options: {
 
   const selection = createMeasureSelection(activeRows[0]?.[0] ?? null);
   const sharedEl = renderSharedCard(song);
-  // Engrave every active row (same set as traditional) with dual staff layouts.
-  const specialStaff = createSpecialStaffPanel(song, engravedMeasureNumbers);
+  const showSpecialStaff = songSupportsMidgardSpecialStaff(song);
+  const specialStaff = showSpecialStaff
+    ? createSpecialStaffPanel(song, engravedMeasureNumbers)
+    : null;
 
-  if (specialStaff.rows.length !== activeRows.length) {
+  if (specialStaff && specialStaff.rows.length !== activeRows.length) {
     throw new Error(
       `Special Staff row mismatch: special=${specialStaff.rows.length} plan=${activeRows.length}`
     );
@@ -242,7 +246,13 @@ export function mountScoreWorkspace(options: {
 
   const scoreStack = document.createElement('div');
   scoreStack.className = 'workspace-score-stack';
-  scoreStack.setAttribute('aria-label', 'midGard and traditional score rows');
+  scoreStack.setAttribute(
+    'aria-label',
+    showSpecialStaff ? 'midGard and traditional score rows' : 'Traditional score rows'
+  );
+  if (!showSpecialStaff) {
+    scoreStack.classList.add('workspace-score-stack--traditional-only');
+  }
 
   // Compat alias: musicStack points at scoreStack so existing callers keep working.
   const musicStack = scoreStack;
@@ -277,10 +287,6 @@ export function mountScoreWorkspace(options: {
       `Score row ${i + 1}: measures ${numbers.join(', ')}`
     );
 
-    const specialRow = specialStaff.rows[i]!;
-    // Detach from standalone panel wrapper; mount beside this traditional row.
-    specialRow.el.remove();
-
     const seg = document.createElement('div');
     seg.className = 'sheet-row-segment';
     const musicRow = musicRows[i];
@@ -290,7 +296,14 @@ export function mountScoreWorkspace(options: {
     seg.appendChild(musicRow);
     segmentEls.push(seg);
 
-    scoreRow.append(specialRow.el, seg);
+    if (specialStaff) {
+      const specialRow = specialStaff.rows[i]!;
+      // Detach from standalone panel wrapper; mount beside this traditional row.
+      specialRow.el.remove();
+      scoreRow.append(specialRow.el, seg);
+    } else {
+      scoreRow.append(seg);
+    }
     scoreStack.appendChild(scoreRow);
   });
 
@@ -378,7 +391,7 @@ export function mountScoreWorkspace(options: {
       musicStack.removeEventListener('click', measureClickHandler);
       unsub();
       selection.dispose();
-      specialStaff.dispose();
+      specialStaff?.dispose();
     },
   };
 }

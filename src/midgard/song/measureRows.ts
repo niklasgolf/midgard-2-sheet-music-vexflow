@@ -74,10 +74,23 @@ export function validateMeasureRows(
   return issues;
 }
 
-/** Highest ordinary measure index in the composition (Measure 0 is separate). */
+/**
+ * Highest ordinary (1-based) measure number present in the Song.
+ *
+ * Type A (signatures-only): composition[0] is ordinary measure 1 → max = length.
+ * Type B (anacrusis): composition[pickupIndex] is Measure 0 content; following
+ * entries are ordinary 1…n → max = length - 1 - pickupIndex when pickup is at 0.
+ */
 export function maxOrdinaryMeasureInSong(song: Song): number {
   const lengths = song.music.composition.staves.map((s) => s.measures.length);
-  return lengths.length ? Math.max(...lengths) : 0;
+  const len = lengths.length ? Math.max(...lengths) : 0;
+  if (len === 0) return 0;
+  const m0 = song.music.measure0;
+  if (m0?.kind === 'anacrusis') {
+    const pickupIndex = m0.compositionMeasureIndex ?? 0;
+    return Math.max(0, len - 1 - pickupIndex);
+  }
+  return len;
 }
 
 /**

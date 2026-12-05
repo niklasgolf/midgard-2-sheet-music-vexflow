@@ -32,3 +32,6 @@ dist-ssr
 
 # Local MusicXML source files
 /mxl-files/
+
+# Generated verification fixtures (Song JSON from local MXL; not production assets)
+/verification/.generated/

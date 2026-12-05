@@ -12,3 +12,5 @@ export * from './engraveMeasure1';
 export * from './engraveSong';
 export * from './specialStaffPanel';
 export * from './verifyBlankStaff';
+export * from './verifyAbsolutePitch';
+export * from './restPlacement';

@@ -56,9 +56,6 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
   const composition = song.music.composition;
 
   const m0Policy = song.music.measure0;
-  if (m0Policy.kind !== 'signatures-only') {
-    throw new Error('Phase C0 engraver currently implements signatures-only Measure 0 (Type A)');
-  }
 
   // Stage in a document-attached offscreen node so SVG getBBox() works during fitToContent.
   // (Detached SVGs return empty bounds — that previously left ink overflowing the grey frame.)
@@ -69,21 +66,57 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
   document.body.appendChild(staging);
 
   try {
-    const m0 = renderSignaturesMeasure0({
-      parent: staging,
-      context,
-      display: MEASURE_0_DISPLAY,
-      spaceBetweenStaves: spacing,
-      paddingY,
-    });
-    measures.push({
-      host: m0.host,
-      width: m0.width,
-      height: m0.height,
-      measureNumber: 0,
-      durationTicks: m0.durationTicks,
-      contentWidth: m0.contentWidth,
-    });
+    let m0ContentWidth: number;
+
+    if (m0Policy.kind === 'signatures-only') {
+      const m0 = renderSignaturesMeasure0({
+        parent: staging,
+        context,
+        display: MEASURE_0_DISPLAY,
+        spaceBetweenStaves: spacing,
+        paddingY,
+      });
+      m0ContentWidth = m0.contentWidth;
+      measures.push({
+        host: m0.host,
+        width: m0.width,
+        height: m0.height,
+        measureNumber: 0,
+        durationTicks: m0.durationTicks,
+        contentWidth: m0.contentWidth,
+      });
+    } else if (m0Policy.kind === 'anacrusis') {
+      // Type B: signatures + pickup music from composition[pickupIndex] in one DIV/SVG.
+      const pickupIndex = m0Policy.compositionMeasureIndex ?? 0;
+      const pair = measurePairAt(composition, pickupIndex);
+      const m0 = renderOrdinaryMeasure({
+        parent: staging,
+        measureNumber: 0,
+        context,
+        trebleMeasure: pair.treble,
+        bassMeasure: pair.bass,
+        spaceBetweenStaves: spacing,
+        display: MEASURE_0_DISPLAY,
+        // Extra left pad so clef ink is less likely to clip after fitToContent / row align.
+        paddingX: 36,
+        paddingY,
+        // Natural width from signatures + span (do not force full-bar width).
+        composition,
+      });
+      m0ContentWidth = m0.host.getWidth();
+      measures.push({
+        host: m0.host,
+        width: m0.width,
+        height: m0.height,
+        measureNumber: 0,
+        durationTicks: m0.durationTicks,
+        contentWidth: m0ContentWidth,
+        voices: m0.voices,
+        noteIds: [...m0.noteById.keys()],
+      });
+    } else {
+      throw new Error(`Unsupported Measure 0 policy: ${(m0Policy as { kind: string }).kind}`);
+    }
 
     for (let ordinary = 1; ordinary <= maxOrdinary; ordinary++) {
       const index = compositionIndexForOrdinaryMeasure(song, ordinary);
@@ -92,7 +125,7 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
 
       let edgeWidth: number | undefined;
       if (ordinary === 1 && hint !== undefined) {
-        edgeWidth = Math.max(120, hint - m0.contentWidth);
+        edgeWidth = Math.max(120, hint - m0ContentWidth);
       } else if (hint !== undefined) {
         edgeWidth = Math.max(120, hint);
       }

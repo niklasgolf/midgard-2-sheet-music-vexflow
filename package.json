@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "verify:g2": "tsc -p tsconfig.musicxml.json && printf '%s\\n' '{\"type\":\"commonjs\"}' > dist-musicxml/package.json && node dist-musicxml/runG2Cli.js"
+    "verify:g2": "tsc -p tsconfig.musicxml.json && printf '%s\\n' '{\"type\":\"commonjs\"}' > dist-musicxml/package.json && node dist-musicxml/musicxml/runG2Cli.js",
+    "verify:g3": "tsc -p tsconfig.musicxml.json && printf '%s\\n' '{\"type\":\"commonjs\"}' > dist-musicxml/package.json && node dist-musicxml/musicxml/runG3Cli.js",
+    "verify:g3:typeb-data": "tsc -p tsconfig.musicxml.json && printf '%s\\n' '{\"type\":\"commonjs\"}' > dist-musicxml/package.json && node dist-musicxml/musicxml/runG3TypeBDataCli.js"
   },
   "devDependencies": {
     "typescript": "~7.0.2",

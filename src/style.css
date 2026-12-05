@@ -329,6 +329,76 @@ header p {
   font: inherit;
 }
 
+.musicxml-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  min-width: 0;
+}
+
+.musicxml-import-input {
+  display: none !important;
+}
+
+.musicxml-import-button {
+  flex: 0 0 auto;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.musicxml-import-button:hover {
+  border-color: var(--muted);
+}
+
+.musicxml-import-button:focus-visible {
+  outline: 2px solid #80B5E8;
+  outline-offset: 2px;
+}
+
+.musicxml-import-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.musicxml-import-status {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.musicxml-import-status[data-state='ok'] {
+  color: #1f7a3a;
+}
+
+.musicxml-import-status[data-state='error'] {
+  color: #a32020;
+}
+
+.musicxml-preview-banner {
+  margin-top: 0.85rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #c4a35a;
+  border-radius: 4px;
+  background: #f7efd9;
+  color: #3b2f14;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.workspace-score-stack--traditional-only .score-row {
+  /* Traditional column only — no chromatic staff for Songs that cannot render it yet. */
+  gap: 0;
+}
+
 .maximized-staff-toggle,
 .data-inspector-toggle,
 .measure-frames-toggle {

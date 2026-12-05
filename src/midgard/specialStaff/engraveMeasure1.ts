@@ -6,11 +6,8 @@
 import {
   Category,
   Factory,
-  GhostNote,
   MeasureHost,
-  isStaveNote,
   type Note,
-  type StemmableNote,
   type SVGContext,
   type Voice,
 } from '../engine';
@@ -33,11 +30,7 @@ import {
   MIDGARD_MARGIN_WIDTH,
   MIDGARD_PAPER,
   MIDGARD_SEMITONE,
-  midgardStaveLine,
 } from './geometry';
-import { specialStaffHandColor, type SpecialStaffHand } from './handColors';
-import { installMidgardLedgerDrawing, tagSpecialStaffHand } from './ledgerLines';
-import { midiFromKey } from './pitch';
 import {
   inkRespectsMargins,
   measureMusicalInk,
@@ -46,6 +39,8 @@ import {
   widthFromInk,
 } from './staffChrome';
 import { relocateMidgardOssiasBelow } from './ossiaBelow';
+import { colorHandNotes, remapMeasureHandsToMidgard } from './remapToMidgard';
+import { placeSpecialStaffRestsAfterDraw } from './restPlacement';
 import {
   FULL_STAFF_LAYOUT,
   layoutStaffBottom,
@@ -89,66 +84,6 @@ export interface EngraveMidgardOrdinaryResult {
 export type EngraveMidgardMeasure1Options = Omit<EngraveMidgardOrdinaryOptions, 'ordinaryMeasure'> & {
   ordinaryMeasure?: number;
 };
-
-function stripAccidentals(note: StemmableNote): void {
-  if (!isStaveNote(note)) return;
-  const mods = note.getModifiers();
-  for (let i = mods.length - 1; i >= 0; i--) {
-    if (mods[i]?.getCategory() === Category.Accidental) {
-      mods.splice(i, 1);
-    }
-  }
-}
-
-function remapToMidgardLines(
-  note: StemmableNote,
-  hand: SpecialStaffHand,
-  layout: StaffLayout
-): void {
-  if (note instanceof GhostNote) return;
-  if (!isStaveNote(note)) return;
-
-  if (note.isRest()) {
-    const restMidi = hand === 'right' ? 71 : 55;
-    note.setKeyLine(0, midgardStaveLine(restMidi));
-    stripAccidentals(note);
-    // Rests: no midGard chromatic ledgers.
-    note.getLedgerLines = () => [];
-    tagSpecialStaffHand(note, hand);
-    return;
-  }
-
-  const clef = hand === 'right' ? 'treble' : 'bass';
-  for (let i = 0; i < note.keys.length; i++) {
-    const key = note.keys[i]!;
-    const midi = midiFromKey(key, clef);
-    note.setKeyLine(i, midgardStaveLine(midi));
-    note.setAttribute(`data-midi-${i}`, String(midi));
-  }
-  stripAccidentals(note);
-  tagSpecialStaffHand(note, hand);
-  // midGard Y rules + original VF StaveNote.drawLedgerLines stroke/width/order.
-  installMidgardLedgerDrawing(note, layout.yOffset);
-}
-
-function colorHandNotes(notes: StemmableNote[], hand: SpecialStaffHand): void {
-  const color = specialStaffHandColor(hand);
-  const style = { fillStyle: color, strokeStyle: color };
-  for (const note of notes) {
-    if (note instanceof GhostNote) continue;
-    note.setStyle(style);
-    note.getBeam()?.setStyle(style);
-    if (isStaveNote(note)) {
-      // Ledgers stay traditional black (VF defaultLedgerLineStyle), not hand-colored.
-      for (const mod of note.getModifiers()) {
-        const cat = mod.getCategory();
-        if (cat === Category.Dot || cat === Category.Flag) {
-          mod.setStyle(style);
-        }
-      }
-    }
-  }
-}
 
 /**
  * Engrave one ordinary measure into one midGard SVG (RH + LH share the chromatic staff).
@@ -197,21 +132,40 @@ export function engraveMidgardOrdinaryMeasure(
     autoWidth: true,
   });
 
+  // Pickup / anacrusis (and any short bar): voice fill uses measure.span when set.
+  const voiceTime =
+    options.trebleMeasure.span ??
+    options.bassMeasure.span ??
+    options.context.timeSignature;
+
   const rhBuilt = options.trebleMeasure.voices.map((v) =>
-    makeVoiceFromSpec(factory, score, v, options.context.trebleClef, options.context.timeSignature)
+    makeVoiceFromSpec(
+      factory,
+      score,
+      v,
+      options.context.trebleClef,
+      options.context.timeSignature,
+      voiceTime
+    )
   );
   const lhBuilt = options.bassMeasure.voices.map((v) =>
-    makeVoiceFromSpec(factory, score, v, options.context.bassClef, options.context.timeSignature)
+    makeVoiceFromSpec(
+      factory,
+      score,
+      v,
+      options.context.bassClef,
+      options.context.timeSignature,
+      voiceTime
+    )
   );
 
-  for (const b of rhBuilt) {
-    for (const n of b.notes) remapToMidgardLines(n, 'right', layout);
-    colorHandNotes(b.notes, 'right');
-  }
-  for (const b of lhBuilt) {
-    for (const n of b.notes) remapToMidgardLines(n, 'left', layout);
-    colorHandNotes(b.notes, 'left');
-  }
+  const occupiedYs = remapMeasureHandsToMidgard(
+    rhBuilt.flatMap((b) => b.notes),
+    lhBuilt.flatMap((b) => b.notes),
+    layout
+  );
+  for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
+  for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
 
   const allVoices = [...rhBuilt.map((b) => b.voice), ...lhBuilt.map((b) => b.voice)];
   const allNotes = [...rhBuilt.flatMap((b) => b.notes), ...lhBuilt.flatMap((b) => b.notes)];
@@ -286,14 +240,19 @@ export function engraveMidgardOrdinaryMeasure(
   stave.setWidth(finalWidth - MIDGARD_MARGIN_WIDTH);
   stave.setY(originY);
 
+  const finishDraw = () => {
+    if (decorationCtx) {
+      drawMeasureOssias(decorationCtx, ctx);
+      relocateMidgardOssiasBelow(svg, { staffBottom, staffHeight });
+    }
+    for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
+    for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
+    placeSpecialStaffRestsAfterDraw(allNotes, layout, occupiedYs);
+    stripUnwantedVerticalLines(svg);
+  };
+
   factory.draw({ retain: true });
-  if (decorationCtx) {
-    drawMeasureOssias(decorationCtx, ctx);
-    relocateMidgardOssiasBelow(svg, { staffBottom, staffHeight });
-  }
-  for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
-  for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
-  stripUnwantedVerticalLines(svg);
+  finishDraw();
 
   if (options.forcedWidth == null) {
     const ink = measureMusicalInk(svg);
@@ -324,13 +283,7 @@ export function engraveMidgardOrdinaryMeasure(
           for (const n of b.notes) n.getBeam()?.setRendered(false);
         }
         factory.draw({ retain: true });
-        if (decorationCtx) {
-          drawMeasureOssias(decorationCtx, ctx);
-          relocateMidgardOssiasBelow(svg, { staffBottom, staffHeight });
-        }
-        for (const b of rhBuilt) colorHandNotes(b.notes, 'right');
-        for (const b of lhBuilt) colorHandNotes(b.notes, 'left');
-        stripUnwantedVerticalLines(svg);
+        finishDraw();
       }
     }
   }

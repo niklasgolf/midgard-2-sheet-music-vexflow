@@ -103,11 +103,32 @@ function engraveRowWithLayout(
   try {
     for (let i = 0; i < measureNumbers.length; i++) {
       const n = measureNumbers[i]!;
-      const forcedWidth = n === 0 ? undefined : forcedWidths?.[i];
+      // Minimized pass mirrors full widths for every measure (including Type B M0).
+      const forcedWidth = forcedWidths?.[i];
 
       if (n === 0) {
-        const m0 = engraveMidgardMeasure0({ parent: staging, context, layout });
-        hosts.push(m0.host);
+        const m0Policy = song.music.measure0;
+        if (m0Policy.kind === 'anacrusis') {
+          const pickupIndex = m0Policy.compositionMeasureIndex ?? 0;
+          const pair = measurePairAt(composition, pickupIndex);
+          const m0 = engraveMidgardMeasure0({
+            parent: staging,
+            context,
+            layout,
+            trebleMeasure: pair.treble,
+            bassMeasure: pair.bass,
+            forcedWidth,
+          });
+          hosts.push(m0.host);
+        } else {
+          const m0 = engraveMidgardMeasure0({
+            parent: staging,
+            context,
+            layout,
+            forcedWidth,
+          });
+          hosts.push(m0.host);
+        }
         continue;
       }
 

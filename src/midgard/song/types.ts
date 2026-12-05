@@ -146,7 +146,10 @@ export interface SerializableVoiceSpec {
 
 export interface SerializableMeasureSpec extends EasyScoreStaffState {
   voices: readonly SerializableVoiceSpec[];
-  /** Pickup actual duration (VF semantics). Displayed meter remains time. */
+  /**
+   * Pickup actual fill as a VF Voice meter string (`numBeats/beatValue`), e.g. `1/8`.
+   * Displayed stave meter remains `time`. Not an EasyScore duration letter.
+   */
   span?: string;
   endBarline?: number | string;
   instrument?: { name: string; shortName?: string };

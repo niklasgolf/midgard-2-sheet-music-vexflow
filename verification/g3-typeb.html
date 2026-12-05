@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>G3 Type B traditional engraving preview</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, serif;
+        background: #f3efe6;
+        color: #1c1915;
+      }
+      body {
+        margin: 0;
+        padding: 1.5rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+        font-weight: 600;
+        margin: 0 0 0.35rem;
+      }
+      p.lead {
+        margin: 0 0 1.25rem;
+        max-width: 52rem;
+        line-height: 1.45;
+      }
+      section {
+        margin-bottom: 2rem;
+      }
+      section h2 {
+        font-size: 1.05rem;
+        margin: 0 0 0.5rem;
+      }
+      .score-host {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0;
+        background: #fff;
+        border: 1px solid #cfc6b6;
+        padding: 0.75rem;
+        overflow-x: auto;
+      }
+      .meta {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.78rem;
+        white-space: pre-wrap;
+        background: #1c1915;
+        color: #f3efe6;
+        padding: 0.75rem 1rem;
+        border-radius: 4px;
+        max-width: 56rem;
+      }
+      .ok {
+        color: #1f7a3a;
+      }
+      .fail {
+        color: #a32020;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Phase G3 — Type B traditional Measure 0 preview</h1>
+    <p class="lead">
+      Temporary verification page (not production UI). Renders Ballade Type A M0–M1,
+      synthetic Type B pickup, and the Étude M0–M1 preview Song when
+      <code>verification/.generated/etude-m0-m1-song.json</code> is present
+      (create it with <code>npm run verify:g3:typeb-data</code>).
+    </p>
+    <div id="report" class="meta">Loading…</div>
+    <section>
+      <h2>Ballade (Type A regression) — Measure 0 + 1</h2>
+      <div id="ballade" class="score-host"></div>
+    </section>
+    <section>
+      <h2>Synthetic Type B — 3/4 meter, quarter pickup</h2>
+      <div id="synthetic" class="score-host"></div>
+    </section>
+    <section>
+      <h2>Étude Op. 10 No. 3 preview — Measure 0 + 1</h2>
+      <div id="etude" class="score-host"></div>
+    </section>
+    <script type="module" src="/src/verification/g3TypeBPreview.ts"></script>
+  </body>
+</html>

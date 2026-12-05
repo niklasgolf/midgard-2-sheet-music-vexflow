@@ -6,6 +6,7 @@ export * from './migrateSong';
 export * from './repository';
 export * from './memoryRepository';
 export * from './indexedDbRepository';
+export * from './capabilities';
 export {
   buildBalladeSong,
   BALLADE_SONG_ID,

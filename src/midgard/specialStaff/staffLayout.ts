@@ -19,11 +19,13 @@ import {
   midgardNoteY,
   midgardStaffBottom,
 } from './geometry';
+import { keySignatureMidis } from './keySignatureAnchors';
 import { midgardLedgerYs } from './ledgerLines';
 import { midiFromKey } from './pitch';
 import {
   compositionIndexForOrdinaryMeasure,
   measurePairAt,
+  openingContextFromSong,
 } from '../engraving/fromComposition';
 import type {
   SerializableEasyScoreContent,
@@ -31,9 +33,6 @@ import type {
   SerializableVoiceSpec,
   Song,
 } from '../song/types';
-
-/** Same Ab-major flat anchors as Measure 0 (Bb4, Eb5, Ab4, Db5). */
-const ROW_SIGNATURE_FLAT_MIDIS = [70, 75, 68, 73] as const;
 
 /** Inclusive group index 0…5 (top → bottom). */
 export type MidgardGroupIndex = 0 | 1 | 2 | 3 | 4 | 5;
@@ -289,19 +288,31 @@ function collectMidisFromMeasure(
 
 /**
  * Sounding MIDI numbers for every ordinary measure in a row (both hands,
- * all voices, chords, grace notes). Measure 0 contributes signature anchors
- * so clefs / key flats stay correctly placed when the row includes M0.
+ * all voices, chords, grace notes). Measure 0 contributes clef / key-signature
+ * anchors (and Type B pickup pitches) so minimize keeps them correctly placed.
  */
 export function collectRowSoundingMidis(
   song: Song,
   measureNumbers: readonly number[]
 ): number[] {
   const composition = song.music.composition;
+  const context = openingContextFromSong(song);
   const midis: number[] = [];
 
   for (const n of measureNumbers) {
     if (n === 0) {
-      midis.push(MIDI_G4, MIDI_F3, ...ROW_SIGNATURE_FLAT_MIDIS);
+      midis.push(MIDI_G4, MIDI_F3, ...keySignatureMidis(context.key));
+      const m0 = song.music.measure0;
+      if (m0.kind === 'anacrusis') {
+        try {
+          const pickupIndex = m0.compositionMeasureIndex ?? 0;
+          const pair = measurePairAt(composition, pickupIndex);
+          midis.push(...collectMidisFromMeasure(pair.treble, 'treble'));
+          midis.push(...collectMidisFromMeasure(pair.bass, 'bass'));
+        } catch {
+          /* pickup missing — skip */
+        }
+      }
       continue;
     }
     try {

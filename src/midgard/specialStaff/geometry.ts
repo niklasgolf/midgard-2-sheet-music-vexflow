@@ -97,9 +97,11 @@ export function midgardStaffBottom(): number {
 export const MIDGARD_GROUP_TOPS = [0, 1, 2, 3, 4, 5].map((i) => midgardGroupTop(i));
 
 /**
- * Vertical center of a MIDI pitch.
- * C4 sits at STROKE/2 + 17.5×SPACE. Each semitone is MIDGARD_SEMITONE.
- * Enharmonic spellings that share a MIDI number share this Y.
+ * Absolute chromatic Y for scientific MIDI `p` (C4 = 60).
+ * One shared axis for both hands: y(p) = y(C4) − SEMITONE×(p − 60),
+ * with SEMITONE = SPACE/2 (typically 5). Staff lines, notes, clef anchors,
+ * ledgers, and key signatures all use this mapping.
+ * Group lines are F–G–A–B bottom→top; consecutive octave groups are 60 apart.
  */
 export function midgardNoteY(midi: number): number {
   if (!Number.isInteger(midi) || midi < 0 || midi > 127) {

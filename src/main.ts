@@ -28,6 +28,9 @@ import {
   buildSyntheticTestSong,
   cloneSong,
   inspectSongsStore,
+  maxOrdinaryMeasureInSong,
+  songIsPreview,
+  songSupportsMidgardSpecialStaff,
   songToJson,
   songFromJson,
   validateMeasureRows,
@@ -41,6 +44,11 @@ import {
   mountMeasureFramesToggle,
   type MeasureFramesMode,
 } from './midgard/ui/measureFrames';
+import {
+  ETUDE_PREVIEW_LIBRARY_LABEL,
+  ETUDE_PREVIEW_SONG_ID,
+  loadLocalEtudeOpeningPreview,
+} from './midgard/dev/localEtudePreview';
 import { mountSongLibrary } from './midgard/ui/songLibrary';
 import { Tables } from './midgard/engine/tables';
 import {
@@ -72,7 +80,13 @@ import {
   staffLayoutForGroupRange,
   assertFullStaffHeight,
   layoutNoteY,
+  verifyMidgardPitchMath,
+  verifyMinimizedPreservesAnchors,
+  verifyRenderedB3Anchors,
+  verifyRestsInWhite,
+  minimizeStaffLayoutForRow,
 } from './midgard/specialStaff';
+
 
 /**
  * Verification stays a development tool: summary + full detail in the console only.
@@ -554,20 +568,39 @@ function verifyMeasureFrameModes(
   return out;
 }
 
+function setPreviewBanner(app: HTMLElement, song: Song | null): void {
+  let banner = app.querySelector<HTMLElement>('.musicxml-preview-banner');
+  if (!song || !songIsPreview(song)) {
+    banner?.remove();
+    return;
+  }
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.className = 'musicxml-preview-banner';
+    banner.setAttribute('role', 'status');
+    const library = app.querySelector('#library');
+    if (library) library.insertAdjacentElement('afterend', banner);
+    else app.prepend(banner);
+  }
+  banner.textContent = `MusicXML opening preview (in memory) — ${song.header.title}. Choose a Song Library entry to return.`;
+}
+
 async function renderSong(
   song: Song,
   workspace: HTMLDivElement,
   results: string[],
   alsoSynthetic: boolean
 ): Promise<ReturnType<typeof mountScoreWorkspace>> {
-  workspace.innerHTML = '';
   const canvasesBefore = countCanvases();
 
-  const maxOrdinary = 24;
+  const maxOrdinary = maxOrdinaryMeasureInSong(song);
   const engraveHost = document.createElement('div');
   engraveHost.className = 'measures';
+  // Engrave before clearing the visible workspace so a failure keeps the current score.
   const engraved = engraveSong(song, { parent: engraveHost, maxOrdinaryMeasure: maxOrdinary });
   const engravedMeasureNumbers = engraved.measures.map((m) => m.measureNumber);
+
+  workspace.innerHTML = '';
   const inspector = mountScoreWorkspace({
     workspace,
     engravedParent: engraveHost,
@@ -575,7 +608,7 @@ async function renderSong(
     engravedMeasureNumbers,
   });
 
-  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..24
+  const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..max
   const m0 = engraved.measures[0];
   const m1 = engraved.measures[1];
   const m6 = engraved.measures[6];
@@ -607,6 +640,9 @@ async function renderSong(
       ? `ok: layout follows header.measureRows for engraved measures (rows=${rowCounts.join('+')}; plan=${song.header.measureRows.map((r) => r.length).join('+')})`
       : `fail: expected row counts [${expectedCounts.join(',')}], found rows=${rows.length} counts=[${rowCounts.join(',')}]`
   );
+
+  const isBalladeLayout = song.header.id === BALLADE_SONG_ID && maxOrdinary === 24;
+  if (isBalladeLayout) {
   results.push(
     rows.length === 5 &&
       rowCounts[0] === 7 &&
@@ -647,6 +683,11 @@ async function renderSong(
       ? 'ok: fifth measures-row data-measure-numbers=21,22,23,24'
       : `fail: fifth row measure numbers ${fifthRowNums}`
   );
+  } else {
+    results.push(
+      `ok: non-Ballade Song layout — M0–M${maxOrdinary} (${rowCounts.join('+')} measures/row); specialStaff=${songSupportsMidgardSpecialStaff(song) ? 'on' : 'off'}`
+    );
+  }
 
   const appEl = document.querySelector<HTMLElement>('#app');
   const preferredMode: MeasureFramesMode = appEl
@@ -706,21 +747,71 @@ async function renderSong(
       ? 'ok: each measure has its own rendering context'
       : `fail: shared contexts (${contexts.size} unique for ${engraved.measures.length} measures)`
   );
-  results.push(
-    m0.durationTicks === 0
-      ? 'ok: Measure 0 has zero musical duration'
-      : `fail: Measure 0 durationTicks=${m0.durationTicks}`
-  );
+  if (song.music.measure0.kind === 'anacrusis') {
+    results.push(
+      (m0?.durationTicks ?? 0) > 0
+        ? `ok: Type B Measure 0 has pickup duration ticks (${m0?.durationTicks})`
+        : 'fail: Type B Measure 0 has zero musical duration'
+    );
+    results.push(
+      inspector.specialStaff != null
+        ? 'ok: chromatic Special Staff rendered for Type B preview Song'
+        : 'fail: Special Staff should render for Type B anacrusis Songs'
+    );
+  } else {
+    results.push(
+      m0?.durationTicks === 0
+        ? 'ok: Measure 0 has zero musical duration'
+        : `fail: Measure 0 durationTicks=${m0?.durationTicks}`
+    );
+  }
 
   for (let ordinary = 1; ordinary <= maxOrdinary; ordinary++) {
     const m = engraved.measures[ordinary];
-    const voices = m.voices ?? [];
+    const voices = m?.voices ?? [];
     const voicesComplete = voices.length > 0 && voices.every((v) => v.isComplete());
     results.push(
       voicesComplete
         ? `ok: Measure ${ordinary} voices complete (ticksUsed=${m.durationTicks}, voices=${voices.length})`
-        : `fail: Measure ${ordinary} incomplete (ticks=${m.durationTicks}, voices=${voices.length})`
+        : `fail: Measure ${ordinary} incomplete (ticks=${m?.durationTicks}, voices=${voices.length})`
     );
+  }
+
+  // Absolute chromatic placement (octave-safe) — runs for Étude and Ballade.
+  results.push(...verifyMidgardPitchMath());
+  if (inspector.specialStaff) {
+    const scoreStackEl = workspace.querySelector('.workspace-score-stack');
+    const minVer = scoreStackEl?.querySelector(
+      '.special-staff-version[data-staff-version="minimized"]'
+    );
+    const fullVer = scoreStackEl?.querySelector(
+      '.special-staff-version[data-staff-version="full"]'
+    );
+    const m0Min = minVer?.querySelector(
+      '.special-staff-measure[data-special-measure="0"] > svg.special-staff-svg'
+    ) as SVGSVGElement | null;
+    const m0Full = fullVer?.querySelector(
+      '.special-staff-measure[data-special-measure="0"] > svg.special-staff-svg'
+    ) as SVGSVGElement | null;
+    const row0 = specialStaffRowMeasures(song, 0);
+    const minLayout = minimizeStaffLayoutForRow(song, row0);
+    results.push(...verifyMinimizedPreservesAnchors(minLayout));
+    const minVisible =
+      !!minVer && getComputedStyle(minVer as Element).display !== 'none';
+    const m0Svg = (minVisible ? m0Min : m0Full) ?? m0Min ?? m0Full;
+    const m0Layout = minVisible ? minLayout : FULL_STAFF_LAYOUT;
+    if (m0Svg && song.music.measure0.kind === 'anacrusis') {
+      results.push(...verifyRenderedB3Anchors(m0Svg, m0Layout));
+      results.push(...verifyRestsInWhite(m0Svg, m0Layout));
+    }
+  }
+
+  if (!isBalladeLayout) {
+    results.push('ok: skipped Ballade-specific decoration / row probes for this Song');
+    if (alsoSynthetic) {
+      results.push('ok: skipped synthetic probe (not paired with Ballade load)');
+    }
+    return inspector;
   }
 
   // Stable note IDs present for M1–M12 from stored composition.
@@ -1595,17 +1686,22 @@ async function renderSong(
           )
         : new Set();
       const minHasBlue = minBands.has('2') && minBands.has('3');
-      const minDroppedUpper = !minBands.has('0') && !minBands.has('1');
-      const minKeepsLower = minBands.has('4') && minBands.has('5');
+      const expectedMinGroups = minimizeStaffLayoutForRow(
+        song,
+        expectedSpecialRow
+      ).groups.map(String);
+      const minMatchesPlan =
+        minBands.size === expectedMinGroups.length &&
+        expectedMinGroups.every((g) => minBands.has(g));
       results.push(
         minHasBlue
           ? 'ok: minimized staff retains both blue core groups'
           : 'fail: minimized staff missing blue core'
       );
       results.push(
-        minDroppedUpper && minKeepsLower && minBands.size === 4
-          ? 'ok: Ballade M0–M6 minimized staff is blue + two lower red (groups 2–5)'
-          : `fail: minimized groups={${[...minBands].join(',')}} (expected 2,3,4,5)`
+        minMatchesPlan
+          ? `ok: Ballade M0–M6 minimized staff groups={${expectedMinGroups.join(',')}} (from Song pitches)`
+          : `fail: minimized groups={${[...minBands].join(',')}} (expected ${expectedMinGroups.join(',')})`
       );
 
       // F5.1 — shaded margins follow staff lines; external pads stay white (no margin-ext).
@@ -2087,13 +2183,27 @@ async function main(): Promise<void> {
   const ballade = await repo.get(BALLADE_SONG_ID);
   if (!ballade) throw new Error('Ballade seed missing after ensureSeeded');
 
+  // Dev-only: local Étude MXL → in-memory opening preview (falls back to Ballade if absent).
+  const etudePreview = await loadLocalEtudeOpeningPreview();
+  const startupSong = etudePreview ?? ballade;
+  if (etudePreview) {
+    results.push(`ok: local Étude M0–M1 preview loaded in memory (${ETUDE_PREVIEW_SONG_ID})`);
+  } else {
+    results.push('ok: local Étude MXL absent — starting with Ballade');
+  }
+
   // Mount UI and engrave before long verification so a hung probe cannot blank the sheet.
   const library = mountSongLibrary({
     container: libraryRoot,
     repository: repo,
-    selectedId: BALLADE_SONG_ID,
+    memorySongs: etudePreview ? [etudePreview] : [],
+    labels: etudePreview
+      ? { [ETUDE_PREVIEW_SONG_ID]: ETUDE_PREVIEW_LIBRARY_LABEL }
+      : undefined,
+    selectedId: startupSong.header.id,
     onSelect: async (song) => {
       activeInspector?.dispose();
+      setPreviewBanner(app, songIsPreview(song) ? song : null);
       const live: string[] = [];
       activeInspector = await renderSong(song, workspace, live, false);
       reportVerification([...results, ...live], 'midGard verification (song select)');
@@ -2149,7 +2259,8 @@ async function main(): Promise<void> {
       : 'fail: Data inspector toggle missing aria-pressed'
   );
 
-  activeInspector = await renderSong(ballade, workspace, results, true);
+  setPreviewBanner(app, etudePreview);
+  activeInspector = await renderSong(startupSong, workspace, results, true);
   reportVerification(['note: running IndexedDB verification…', ...results], 'midGard verification (pre-IDB)');
 
   results.unshift(...(await verifyRepository(repo, ballade)));

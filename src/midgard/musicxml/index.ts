@@ -1,6 +1,5 @@
 /**
- * midGard MusicXML importer foundation (Phase G2).
- * Extraction and musical interpretation only — no Song conversion yet.
+ * midGard MusicXML importer (Phase G2 extraction/IR + Phase G3 Song conversion).
  */
 
 export * from './rational';
@@ -10,3 +9,4 @@ export * from './mxl';
 export * from './xmlDom';
 export * from './interpret';
 export { inflateRaw } from './inflate';
+export * from './convert';
