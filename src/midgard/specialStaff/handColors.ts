@@ -4,8 +4,8 @@
  * Classic mode (Colored noteheads OFF) — G4 checkpoint:
  *   left green #185C37, right purple #502568; uniform note/stem ink.
  *
- * Colored mode (ON) — quiet VexFlow-like engraving: black musical ink
- * throughout; color only in opaque notehead centers (fingering).
+ * Colored mode (ON) — quiet VexFlow-like engraving: black rests/clefs/ledgers;
+ * dark-gray stems/beams/flags; color only in opaque notehead centers (fingering).
  *   Fingering palette aligned to reference/old-sheet-music-11.jpg (old→new):
  *     old dark gray → 1 violet; old white → 2 light blue;
  *     old blue → 3 green; old yellow → 4 orange; old red → 5 crimson.
@@ -28,8 +28,14 @@ export const CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR = '#502568';
 export const SPECIAL_STAFF_LEFT_HAND_COLOR = '#2F6FED';
 export const SPECIAL_STAFF_RIGHT_HAND_COLOR = '#2E9B4F';
 
-/** Black musical foreground for Colored noteheads ON. */
+/** Black musical foreground for Colored noteheads ON (rests, clefs, ledgers, rims). */
 export const MIDGARD_MUSICAL_INK = '#000000';
+
+/**
+ * Stem / beam / flag ink for Colored noteheads ON (not rests/clefs).
+ * Chosen at A4 reading size for contrast on pastel staff bands without rivalling heads.
+ */
+export const MIDGARD_STEM_BEAM_INK = '#595959';
 
 export const SPECIAL_STAFF_INTRO_COLOR = '#000000';
 
@@ -45,18 +51,21 @@ export const MIDGARD_FINGER_FILL: Readonly<Record<'1' | '2' | '3' | '4' | '5', s
 /** Undecided / absent fingering — opaque white for pen at the piano. */
 export const MIDGARD_UNDECIDED_FINGER_FILL = '#FFFFFF';
 
-/** Tight black rim around pitched notehead glyph contours (colored mode). */
+/** Pure-black notehead rim (colored mode). */
 export const MIDGARD_NOTEHEAD_OUTLINE = '#000000';
 /**
- * SVG stroke-width for the notehead rim (user units on the glyph text).
- *
- * paint-order is stroke→fill, so the opaque center covers the inner half of the
- * stroke. Visible rim width ≈ strokeWidth / 2 after CSS 90° rotation.
- * Chosen 5.0 after A/B trial vs 3.5 at A4 (~794×1123 CSS px): stronger black
- * proportion vs colored center (closer to reference/old-sheet-music-11.jpg), still crisp,
- * no blur / no non-scaling-stroke.
+ * Outer silhouette stroke (user units on the glyph text).
+ * paint-order stroke→fill: outer half of this stroke defines the footprint edge.
+ * Do not raise this — it would expand the outer silhouette.
  */
 export const MIDGARD_NOTEHEAD_OUTLINE_WIDTH = 5.0;
+
+/**
+ * Extra pure-black rim drawn only inside the glyph contour (clipped stroke).
+ * Visible inward thickness ≈ this value; outer edge stays at OUTLINE_WIDTH/2 outside the path.
+ * Kept modest so finger/white centers (e.g. M0 finger-2 #B6DDFE) still read at A4.
+ */
+export const MIDGARD_NOTEHEAD_INSET_RIM = 1.25;
 
 /** Alternate rim trial weight (kept for comparison notes in reports). */
 export const MIDGARD_NOTEHEAD_OUTLINE_WIDTH_TRIAL_A = 3.5;
@@ -72,19 +81,19 @@ export interface MidgardStemStyle {
 }
 
 /**
- * Colored-mode stem–beam–flag ink (black) with half-note thickness cue.
+ * Colored-mode stem–beam–flag ink (dark gray) with half-note thickness cue.
  * Ordinary width matches VexFlow Stem.WIDTH (1.5).
  */
 export const MIDGARD_STEM_COLORS: Readonly<Record<SpecialStaffHand, MidgardStemStyle>> = {
   left: {
-    ordinary: MIDGARD_MUSICAL_INK,
-    half: MIDGARD_MUSICAL_INK,
+    ordinary: MIDGARD_STEM_BEAM_INK,
+    half: MIDGARD_STEM_BEAM_INK,
     ordinaryWidth: 1.5,
     halfWidth: 3.35,
   },
   right: {
-    ordinary: MIDGARD_MUSICAL_INK,
-    half: MIDGARD_MUSICAL_INK,
+    ordinary: MIDGARD_STEM_BEAM_INK,
+    half: MIDGARD_STEM_BEAM_INK,
     ordinaryWidth: 1.5,
     halfWidth: 3.35,
   },
@@ -114,6 +123,7 @@ export function isMidgardHandInkFill(fill: string | null | undefined): boolean {
   if (!fill) return false;
   const f = fill.trim().toLowerCase();
   if (f === MIDGARD_MUSICAL_INK.toLowerCase() || f === '#000' || f === 'black') return true;
+  if (f === MIDGARD_STEM_BEAM_INK.toLowerCase()) return true;
   if (
     f === CLASSIC_SPECIAL_STAFF_LEFT_HAND_COLOR.toLowerCase() ||
     f === CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR.toLowerCase()

@@ -9,8 +9,19 @@
 import { isStaveNote, type NoteHead, type StaveNote, type StemmableNote } from '../engine';
 import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
 import { MIDGARD_SEMITONE, midgardNoteY } from './geometry';
-import { MIDGARD_MUSICAL_INK, type SpecialStaffHand } from './handColors';
+import {
+  MIDGARD_MUSICAL_INK,
+  MIDGARD_NOTEHEAD_OUTLINE_WIDTH,
+  type SpecialStaffHand,
+} from './handColors';
 import { midiFromKey } from './pitch';
+
+/**
+ * Extra horizontal extension past the colored-mode outer notehead rim (each end).
+ * Outer rim already sits ~OUTLINE_WIDTH/2 outside the glyph; this is the visible
+ * stub beyond that rim at A4. OFF / traditional keep VF strokePx only.
+ */
+export const MIDGARD_LEDGER_PAST_OUTER_RIM_PX = 3.25;
 
 export type MidgardLedgerKind = 'none' | 'center' | 'pair';
 
@@ -79,6 +90,11 @@ export function computeMidgardLedgerSegments(
 ): { x: number; y: number; width: number }[] {
   if (note.isRest()) return [];
   const strokePx = note.renderOptions.strokePx ?? 3;
+  // Colored ON: heads carry a wide black outer rim — extend past that rim so the
+  // ledger stubs read at A4. OFF keeps traditional strokePx padding only.
+  const endPad = isColoredNoteheadsOn()
+    ? MIDGARD_NOTEHEAD_OUTLINE_WIDTH / 2 + MIDGARD_LEDGER_PAST_OUTER_RIM_PX
+    : strokePx;
   const hand = handForNote(note);
   const heads = note.noteHeads;
 
@@ -105,9 +121,9 @@ export function computeMidgardLedgerSegments(
     const left = Math.min(...yHeads.map((h) => h.getDisplacementX()));
     const right = Math.max(...yHeads.map((h) => h.getDisplacementX() + h.getWidth()));
     lines.push({
-      x: beginX + left - strokePx,
+      x: beginX + left - endPad,
       y: yKey,
-      width: right - left + 2 * strokePx,
+      width: right - left + 2 * endPad,
     });
   }
   return lines;

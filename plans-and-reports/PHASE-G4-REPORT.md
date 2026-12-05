@@ -134,9 +134,43 @@ Pitch-axis overflows vs column width still reported / clipped. Column-width revi
 
 ---
 
-## 7. Remaining / deferred
+## 7. Colored noteheads ON refinements (this pass)
+
+Quiet fingering-colored heads on the Special Staff (Étude; Title space 2). Classic **OFF**, traditional engraving, true-time UPQ, and the four-slot A4 layout are unchanged.
+
+| Piece | Detail |
+|-------|--------|
+| Stems / beams / flags | **`MIDGARD_STEM_BEAM_INK = #595959`** (gray; not black musical ink) |
+| Outer notehead footprint | Unchanged — base stroke **`MIDGARD_NOTEHEAD_OUTLINE_WIDTH = 5.0`** |
+| Inward black rim | Clipped overlay stroke; final **`MIDGARD_NOTEHEAD_INSET_RIM = 1.25`** (visible inward weight; overlay SW = 2× inset = **2.5**) |
+| Ledger length (ON only) | **`endPad = OUTLINE_WIDTH/2 + MIDGARD_LEDGER_PAST_OUTER_RIM_PX`** with **`PAST_OUTER_RIM = 3.25`** → endPad **5.75** |
+| Measured ledger path | Head ≈ **11.813** → ON length **23.313**; OFF keeps strokePx **3** → **17.813** |
+| OFF / traditional ledgers | Original VF strokePx padding only |
+
+### M0 pickup regression (B3 `r0-0-0`, finger 2 → `#B6DDFE`)
+
+The inward-rim overlay used a `<clipPath>` under SVG `<defs>`. The clip glyph did **not** inherit Bravura `font-size` from the stave subtree (M0 often omits an explicit `font-size` on the head `<text>`). Clip computed ≈ **13.33px** vs head **40px** → clip bbox ≈ **3.94** wide vs base **11.81** → the light-blue center was clipped away and the opaque black base read as a solid head even though `fill="#B6DDFE"` was present.
+
+**Fix:** `stampExplicitTextFont` copies computed font-size / family (and non-default style/weight) onto the clip clone — shared by every Special Staff rim head. Combined with inset **1.25**, the finger-2 center reads at A4 size.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| Screen: M0 center visibly `#B6DDFE`; clip font 40px; clip bbox matches base | **Pass** |
+| Screen: gray stems/beams `#595959`; outer footprint unchanged | **Pass** |
+| Screen: ON ledgers past outer rim (center + pair); min same-Y gap ≈ **35.19** (no new overlaps) | **Pass** |
+| Toggle OFF → ledger length **17.813**; traditional engraving untouched | **Pass** |
+| `Emulation.setEmulatedMedia("print")`: M0 blue + ON ledger length held | **Pass** |
+| Physical A4 print | **Open** — not yet checked on paper |
+| Comparison crops | Kept **local only** (`agent-tools/verify-crops/`; not for commit) |
+
+---
+
+## 8. Remaining / deferred
 
 - Column widths for wide passages (pitch-axis clipping)
 - Upright title + composer ink inside title slots
 - Cross-bar tie/slur graphics; general import UI; IndexedDB permanence
 - Grace lane; dense same-onset stem/beam polish without moving time
+- Physical A4 print check for Colored noteheads ON (gray stems, inward rim, M0 blue, extended ledgers)

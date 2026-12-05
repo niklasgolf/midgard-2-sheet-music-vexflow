@@ -16,8 +16,10 @@ import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
 import { isMidgardOmittedHold } from './consolidateSameKeyHolds';
 import {
   MIDGARD_MUSICAL_INK,
+  MIDGARD_NOTEHEAD_INSET_RIM,
   MIDGARD_NOTEHEAD_OUTLINE,
   MIDGARD_NOTEHEAD_OUTLINE_WIDTH,
+  MIDGARD_STEM_BEAM_INK,
   MIDGARD_STEM_COLORS,
   MIDGARD_UNDECIDED_FINGER_FILL,
   isMidgardHandInkFill,
@@ -151,8 +153,8 @@ function colorHandNotesClassic(notes: StemmableNote[], hand: SpecialStaffHand): 
 }
 
 /**
- * Quiet colored-noteheads: black musical ink (stems/beams/flags/dots/rests);
- * opaque fingering fills only on pitched head centers; thicker black half stems;
+ * Quiet colored-noteheads: black rests; gray stems/beams/flags; black dots;
+ * opaque fingering fills only on pitched head centers; thicker gray half stems;
  * filled half/whole glyphs for opaque centers.
  */
 function colorHandNotesColored(
@@ -162,6 +164,7 @@ function colorHandNotesColored(
 ): void {
   const stemPalette = MIDGARD_STEM_COLORS[hand];
   const ink = MIDGARD_MUSICAL_INK;
+  const stemInk = stemPalette.ordinary;
 
   for (const note of notes) {
     if (note instanceof GhostNote) continue;
@@ -182,20 +185,22 @@ function colorHandNotesColored(
     const half = isHalfDuration(duration);
     const stemWidth = half ? stemPalette.halfWidth : stemPalette.ordinaryWidth;
     const stemStyle = {
-      fillStyle: ink,
-      strokeStyle: ink,
+      fillStyle: stemInk,
+      strokeStyle: stemInk,
       lineWidth: stemWidth,
     };
 
     if (note.hasStem()) {
       note.setStemStyle(stemStyle);
     }
-    note.setFlagStyle({ fillStyle: ink, strokeStyle: ink });
-    note.getBeam()?.setStyle({ fillStyle: ink, strokeStyle: ink });
+    note.setFlagStyle({ fillStyle: stemInk, strokeStyle: stemInk });
+    note.getBeam()?.setStyle({ fillStyle: stemInk, strokeStyle: stemInk });
 
     for (const mod of note.getModifiers()) {
       const cat = mod.getCategory();
-      if (cat === Category.Dot || cat === Category.Flag) {
+      if (cat === Category.Flag) {
+        mod.setStyle({ fillStyle: stemInk, strokeStyle: stemInk });
+      } else if (cat === Category.Dot) {
         mod.setStyle({ fillStyle: ink, strokeStyle: ink });
       }
     }
@@ -272,13 +277,154 @@ function clearNoteheadOutline(text: Element): void {
   text.removeAttribute('paint-order');
   text.removeAttribute('stroke-linejoin');
   text.removeAttribute('stroke-linecap');
+  text.removeAttribute('clip-path');
+  text.removeAttribute('data-midgard-rim-overlay');
+  text.removeAttribute('data-midgard-rim-base');
   (text as SVGElement).style.removeProperty('vector-effect');
   (text as SVGElement).style.removeProperty('filter');
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+let midgardRimClipSeq = 0;
+
+function ensureSvgDefs(svg: SVGSVGElement): SVGDefsElement {
+  let defs = svg.querySelector(':scope > defs');
+  if (!defs) {
+    defs = document.createElementNS(SVG_NS, 'defs');
+    svg.insertBefore(defs, svg.firstChild);
+  }
+  return defs as SVGDefsElement;
+}
+
 /**
- * After SVG draw (colored mode only): opaque pitched fills + tight black glyph rim.
- * Skips rests (solid black, no rim). Hides fingering digits.
+ * ClipPath lives under <defs> and does not inherit VF font-size from the stave
+ * subtree. Copy computed typeface metrics so the clip glyph matches the head
+ * (M0 noteheads often omit font-size on the <text> and rely on inheritance).
+ */
+function stampExplicitTextFont(source: SVGTextElement, target: SVGTextElement): void {
+  const cs = getComputedStyle(source);
+  const fontSize = source.getAttribute('font-size') || cs.fontSize;
+  const fontFamily = source.getAttribute('font-family') || cs.fontFamily;
+  if (fontSize) target.setAttribute('font-size', fontSize);
+  if (fontFamily) target.setAttribute('font-family', fontFamily);
+  const fontStyle = source.getAttribute('font-style') || cs.fontStyle;
+  const fontWeight = source.getAttribute('font-weight') || cs.fontWeight;
+  if (fontStyle && fontStyle !== 'normal') target.setAttribute('font-style', fontStyle);
+  if (fontWeight && fontWeight !== '400' && fontWeight !== 'normal') {
+    target.setAttribute('font-weight', fontWeight);
+  }
+}
+
+/**
+ * Outer silhouette unchanged (stroke width OUTLINE_WIDTH); thicker black rim
+ * only inside the glyph via a clipped 2× inset stroke under the finger/white fill.
+ */
+function applyInwardNoteheadRim(text: SVGTextElement, centerFill: string): void {
+  const group = text.parentElement;
+  if (!group) return;
+  const svg = text.ownerSVGElement;
+  if (!svg) return;
+
+  // Drop prior overlays from a previous polish pass on this head.
+  for (const prev of group.querySelectorAll('text[data-midgard-rim-overlay="1"]')) {
+    prev.remove();
+  }
+  const prevClipId = text.getAttribute('data-midgard-rim-clip');
+  if (prevClipId) {
+    svg.querySelector(`#${CSS.escape(prevClipId)}`)?.remove();
+  }
+
+  const clipId = `mg-nh-clip-${++midgardRimClipSeq}`;
+  const defs = ensureSvgDefs(svg);
+  const clipPath = document.createElementNS(SVG_NS, 'clipPath');
+  clipPath.setAttribute('id', clipId);
+  clipPath.setAttribute('clipPathUnits', 'userSpaceOnUse');
+  const clipText = text.cloneNode(true) as SVGTextElement;
+  clipText.removeAttribute('stroke');
+  clipText.removeAttribute('stroke-width');
+  clipText.removeAttribute('paint-order');
+  clipText.removeAttribute('clip-path');
+  clipText.removeAttribute('data-midgard-rim-base');
+  clipText.removeAttribute('data-midgard-rim-overlay');
+  clipText.removeAttribute('data-midgard-rim-clip');
+  clipText.setAttribute('fill', '#000');
+  // Critical: defs clip does not inherit stave font-size — stamp it explicitly.
+  stampExplicitTextFont(text, clipText);
+  clipPath.appendChild(clipText);
+  defs.appendChild(clipPath);
+
+  // Base: black fill + existing outer stroke → footprint edge stays put.
+  text.setAttribute('fill', MIDGARD_NOTEHEAD_OUTLINE);
+  text.setAttribute('stroke', MIDGARD_NOTEHEAD_OUTLINE);
+  text.setAttribute('stroke-width', String(MIDGARD_NOTEHEAD_OUTLINE_WIDTH));
+  text.setAttribute('paint-order', 'stroke fill');
+  text.setAttribute('stroke-linejoin', 'round');
+  text.setAttribute('stroke-linecap', 'round');
+  text.setAttribute('data-midgard-rim-base', '1');
+  text.setAttribute('data-midgard-rim-clip', clipId);
+  text.style.removeProperty('vector-effect');
+  text.style.removeProperty('filter');
+
+  // Overlay: finger/white center + inward-only black rim (outer half of stroke clipped away).
+  const overlay = text.cloneNode(true) as SVGTextElement;
+  overlay.removeAttribute('data-midgard-rim-base');
+  overlay.setAttribute('data-midgard-rim-overlay', '1');
+  overlay.setAttribute('fill', centerFill);
+  overlay.setAttribute('stroke', MIDGARD_NOTEHEAD_OUTLINE);
+  overlay.setAttribute('stroke-width', String(MIDGARD_NOTEHEAD_INSET_RIM * 2));
+  overlay.setAttribute('paint-order', 'stroke fill');
+  overlay.setAttribute('stroke-linejoin', 'round');
+  overlay.setAttribute('stroke-linecap', 'round');
+  overlay.setAttribute('clip-path', `url(#${clipId})`);
+  overlay.style.removeProperty('vector-effect');
+  overlay.style.removeProperty('filter');
+  group.appendChild(overlay);
+}
+
+/** Force stem / beam / flag SVG ink to the ON-mode gray (presentation only). */
+function polishMidgardStemBeamInk(svg: SVGSVGElement): void {
+  const gray = MIDGARD_STEM_BEAM_INK;
+  const selectors = [
+    'g.vf-stem',
+    'g.vf-Stem',
+    'g.vf-beam',
+    'g.vf-Beam',
+    'g.vf-flag',
+    'g.vf-Flag',
+  ];
+  for (const sel of selectors) {
+    for (const g of svg.querySelectorAll(sel)) {
+      g.setAttribute('fill', gray);
+      g.setAttribute('stroke', gray);
+      for (const el of g.querySelectorAll('path, line, rect, polygon, text')) {
+        const tag = el.tagName.toLowerCase();
+        if (tag === 'text' && /^[1-5]$/.test((el.textContent ?? '').trim())) continue;
+        if (el.hasAttribute('fill') && el.getAttribute('fill') !== 'none') {
+          el.setAttribute('fill', gray);
+        }
+        if (el.hasAttribute('stroke') && el.getAttribute('stroke') !== 'none') {
+          el.setAttribute('stroke', gray);
+        }
+        // Beams/stems often inherit; set both when present as geometry.
+        if (tag === 'path' || tag === 'line' || tag === 'rect' || tag === 'polygon') {
+          if (!el.hasAttribute('fill') || el.getAttribute('fill') === 'none') {
+            // stem shafts are often stroke-only
+          } else {
+            el.setAttribute('fill', gray);
+          }
+          el.setAttribute('stroke', gray);
+          if (tag === 'path' || tag === 'polygon' || tag === 'rect') {
+            el.setAttribute('fill', gray);
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * After SVG draw (colored mode only): opaque pitched fills + inward black glyph rim;
+ * gray stems/beams/flags. Skips rests (solid black, no rim). Hides fingering digits.
  */
 export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
   if (!isColoredNoteheadsOn()) return;
@@ -291,7 +437,8 @@ export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
     const digit = digitEl ? (digitEl.textContent ?? '').trim() : '';
     const fillFromDigit = digit ? midgardFingerFill(digit) : null;
 
-    for (const text of group.querySelectorAll('text')) {
+    for (const text of [...group.querySelectorAll('text')]) {
+      if (text.getAttribute('data-midgard-rim-overlay') === '1') continue;
       const content = (text.textContent ?? '').trim();
       // FretHandFinger digits are plain 1–5; SMuFL heads are private-use / other.
       if (/^[1-5]$/.test(content)) continue;
@@ -314,28 +461,24 @@ export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
         continue;
       }
 
-      if (fillFromDigit) {
-        text.setAttribute('fill', fillFromDigit);
-      } else if (
-        !existing ||
-        existing === 'none' ||
-        isMidgardHandInkFill(existing)
-      ) {
-        // Opaque white undecided when no finger; keep existing finger-palette fills.
-        text.setAttribute('fill', MIDGARD_UNDECIDED_FINGER_FILL);
+      let centerFill = fillFromDigit;
+      if (!centerFill) {
+        if (
+          !existing ||
+          existing === 'none' ||
+          isMidgardHandInkFill(existing) ||
+          existing === MIDGARD_NOTEHEAD_OUTLINE
+        ) {
+          centerFill = MIDGARD_UNDECIDED_FINGER_FILL;
+        } else {
+          centerFill = existing;
+        }
       }
 
-      // Tight black rim from the glyph contour itself (stroke under fill).
-      // No blur; stroke scales with the glyph through CSS rotation like VF ink.
-      text.setAttribute('stroke', MIDGARD_NOTEHEAD_OUTLINE);
-      text.setAttribute('stroke-width', String(MIDGARD_NOTEHEAD_OUTLINE_WIDTH));
-      text.setAttribute('paint-order', 'stroke fill');
-      text.setAttribute('stroke-linejoin', 'round');
-      text.setAttribute('stroke-linecap', 'round');
-      (text as SVGElement).style.removeProperty('vector-effect');
-      (text as SVGElement).style.removeProperty('filter');
+      applyInwardNoteheadRim(text as SVGTextElement, centerFill);
     }
   }
 
+  polishMidgardStemBeamInk(svg);
   hideMidgardFingeringDigits(svg);
 }
