@@ -211,6 +211,16 @@ function scrubOmittedNotesFromBeams(noteLists: StemmableNote[][]): void {
           m.buildFlag();
         }
       }
+      // Factory may still hold this Beam for draw — neutralize empty/dissolved beams.
+      const dissolved = beam as {
+        draw?: () => void;
+        postFormat?: () => unknown;
+        setRendered?: () => void;
+      };
+      dissolved.draw = () => {
+        dissolved.setRendered?.();
+      };
+      dissolved.postFormat = () => dissolved;
     }
   }
   // Omitted notes may have lost getBeam() already; ensure no stale back-ref.

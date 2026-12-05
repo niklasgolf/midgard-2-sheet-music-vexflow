@@ -1,5 +1,5 @@
 /**
- * Local-development Étude opening preview — loads the ignored MXL via a Vite
+ * Local-development Étude loader — loads the ignored MXL via a Vite
  * dev-only URL, then uses the generic MusicXML → Song pipeline.
  *
  * Never imported into the production asset graph as a static file.
@@ -13,16 +13,22 @@ import type { Song } from '../song/types';
 /** Served only by the Vite `midgard-dev-mxl` middleware (see vite.config.ts). */
 export const DEV_ETUDE_MXL_URL = '/__midgard_dev__/etude-op10-no3.mxl';
 
-export const ETUDE_PREVIEW_SONG_ID = 'chopin-etude-op10-no3-m0-m1-preview';
+export const ETUDE_COMPLETE_SONG_ID = 'chopin-etude-op10-no3-complete';
 
-/** Song Library menu label for the in-memory Étude opening preview. */
-export const ETUDE_PREVIEW_LIBRARY_LABEL = 'Chopin — Étude Op. 10 No. 3 — M0–M1 preview';
+/** @deprecated Alias kept for older G3 call sites; prefer ETUDE_COMPLETE_SONG_ID. */
+export const ETUDE_PREVIEW_SONG_ID = ETUDE_COMPLETE_SONG_ID;
+
+/** Song Library menu label for the in-memory complete Étude. */
+export const ETUDE_COMPLETE_LIBRARY_LABEL = 'Chopin — Étude Op. 10 No. 3 (complete)';
+
+/** @deprecated Alias kept for older G3 call sites. */
+export const ETUDE_PREVIEW_LIBRARY_LABEL = ETUDE_COMPLETE_LIBRARY_LABEL;
 
 /**
- * Fetch + convert the local Étude M0–M1 preview when running under Vite dev
+ * Fetch + convert the local complete Étude when running under Vite dev
  * and the ignored MXL is present. Returns null otherwise (production / missing file).
  */
-export async function loadLocalEtudeOpeningPreview(): Promise<Song | null> {
+export async function loadLocalEtudeComplete(): Promise<Song | null> {
   if (!import.meta.env.DEV) return null;
   try {
     const res = await fetch(DEV_ETUDE_MXL_URL);
@@ -31,12 +37,17 @@ export async function loadLocalEtudeOpeningPreview(): Promise<Song | null> {
     const loaded = await loadMusicXmlText(bytes);
     const score = interpretMusicXml(loaded.xmlText);
     const { song } = convertMusicXmlScoreToSong(score, {
-      openingMeasureCount: 2,
-      preview: true,
-      songId: ETUDE_PREVIEW_SONG_ID,
+      preview: false,
+      songId: ETUDE_COMPLETE_SONG_ID,
+      pageLayout: 'a4-portrait',
     });
     return song;
   } catch {
     return null;
   }
+}
+
+/** @deprecated Prefer loadLocalEtudeComplete — G4 opens the full score by default. */
+export async function loadLocalEtudeOpeningPreview(): Promise<Song | null> {
+  return loadLocalEtudeComplete();
 }

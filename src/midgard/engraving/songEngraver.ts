@@ -3,6 +3,7 @@
  * ONE MEASURE = ONE DIV = ONE SVG. No ContinuousLayout page reflow.
  */
 
+import { a4PrintableWidthPx, packMeasuresIntoRows, songUsesA4Portrait } from '../layout/a4Pages';
 import { activeMeasureRows } from '../song/measureRows';
 import type { Song } from '../song/types';
 import type { MeasureHost, Voice } from '../engine';
@@ -89,20 +90,30 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
       // Type B: signatures + pickup music from composition[pickupIndex] in one DIV/SVG.
       const pickupIndex = m0Policy.compositionMeasureIndex ?? 0;
       const pair = measurePairAt(composition, pickupIndex);
-      const m0 = renderOrdinaryMeasure({
-        parent: staging,
-        measureNumber: 0,
-        context,
-        trebleMeasure: pair.treble,
-        bassMeasure: pair.bass,
-        spaceBetweenStaves: spacing,
-        display: MEASURE_0_DISPLAY,
-        // Extra left pad so clef ink is less likely to clip after fitToContent / row align.
-        paddingX: 36,
-        paddingY,
-        // Natural width from signatures + span (do not force full-bar width).
-        composition,
-      });
+      let m0;
+      try {
+        m0 = renderOrdinaryMeasure({
+          parent: staging,
+          measureNumber: 0,
+          context,
+          trebleMeasure: pair.treble,
+          bassMeasure: pair.bass,
+          spaceBetweenStaves: spacing,
+          display: MEASURE_0_DISPLAY,
+          // Extra left pad so clef ink is less likely to clip after fitToContent / row align.
+          paddingX: 36,
+          paddingY,
+          // Natural width from signatures + span (do not force full-bar width).
+          composition,
+        });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        console.error('[engraveSong] M0 voices', {
+          treble: pair.treble.voices.map((v) => v.notes),
+          bass: pair.bass.voices.map((v) => v.notes),
+        });
+        throw new Error(`engraveSong failed at Measure 0 (pickup): ${detail}`);
+      }
       m0ContentWidth = m0.host.getWidth();
       measures.push({
         host: m0.host,
@@ -131,18 +142,28 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
       }
       // else undefined → System autoWidth (natural content width)
 
-      const m = renderOrdinaryMeasure({
-        parent: staging,
-        measureNumber: ordinary,
-        context,
-        trebleMeasure: pair.treble,
-        bassMeasure: pair.bass,
-        spaceBetweenStaves: spacing,
-        display: ORDINARY_MEASURE_DISPLAY,
-        paddingY,
-        width: edgeWidth,
-        composition,
-      });
+      let m;
+      try {
+        m = renderOrdinaryMeasure({
+          parent: staging,
+          measureNumber: ordinary,
+          context,
+          trebleMeasure: pair.treble,
+          bassMeasure: pair.bass,
+          spaceBetweenStaves: spacing,
+          display: ORDINARY_MEASURE_DISPLAY,
+          paddingY,
+          width: edgeWidth,
+          composition,
+        });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        console.error(`[engraveSong] M${ordinary} voices`, {
+          treble: pair.treble.voices.map((v) => v.notes),
+          bass: pair.bass.voices.map((v) => v.notes),
+        });
+        throw new Error(`engraveSong failed at ordinary measure ${ordinary}: ${detail}`);
+      }
       measures.push({
         host: m.host,
         width: m.width,
@@ -160,6 +181,8 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
       const fitted = m.host.fitToContent(4);
       m.width = fitted.width;
       m.height = fitted.height;
+      m.host.element.dataset.engravedWidth = String(fitted.width);
+      m.host.element.dataset.engravedHeight = String(fitted.height);
     }
 
     const measureByNumber = new Map(measures.map((m) => [m.measureNumber, m]));
@@ -167,10 +190,25 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
     if (!Array.isArray(rowPlan) || rowPlan.length === 0) {
       throw new Error(`Song "${song.header.id}" is missing header.measureRows`);
     }
-    const activeRows = activeMeasureRows(
-      rowPlan,
-      measures.map((m) => m.measureNumber)
-    );
+
+    // G4: pack by engraved widths into printable A4 rows; Ballade / row layout keeps measureRows.
+    let activeRows: number[][];
+    if (songUsesA4Portrait(song)) {
+      const sized = measures.map((m) => ({
+        measureNumber: m.measureNumber,
+        width: m.width,
+        height: m.height,
+        element: m.host.element,
+      }));
+      activeRows = packMeasuresIntoRows(sized, a4PrintableWidthPx()).map((row) =>
+        row.map((m) => m.measureNumber)
+      );
+    } else {
+      activeRows = activeMeasureRows(
+        rowPlan,
+        measures.map((m) => m.measureNumber)
+      );
+    }
 
     for (const numbers of activeRows) {
       const row = numbers.map((n) => {

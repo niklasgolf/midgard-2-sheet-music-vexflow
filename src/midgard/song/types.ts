@@ -60,6 +60,8 @@ export interface GracePitchSpec {
   slash?: boolean;
   clef?: string;
   stemDirection?: number;
+  /** Optional Song-level id (ties / attachments); not passed to VexFlow GraceNote. */
+  id?: string;
   accidentals?: readonly { index: number; type: string; cautionary?: boolean }[];
 }
 

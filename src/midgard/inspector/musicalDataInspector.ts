@@ -3,9 +3,17 @@
  * Sheet music is dimensionally authoritative; inspector never pushes row size.
  */
 
+import {
+  buildA4PageColumn,
+  buildMidgardVerticalA4Column,
+  songUsesA4Portrait,
+  type MidgardLayoutOverflow,
+  type SizedMeasure,
+} from '../layout/a4Pages';
 import { songSupportsMidgardSpecialStaff } from '../song/capabilities';
 import { activeMeasureRows } from '../song/measureRows';
 import type { Song } from '../song/types';
+import type { TitleSpaceBlocks } from '../ui/titleSpaceControl';
 import {
   collectMeasureData,
   collectSharedData,
@@ -45,6 +53,20 @@ export interface MusicalDataInspectorResult {
   dispose(): void;
   /** Re-sync panel tops/heights from music rows (e.g. after frames toggle). */
   syncHeights(): void;
+  /**
+   * Re-pack midGard vertical A4 pages with a new title-space setting (layout only).
+   * No-op when the Song is not on A4 midGard pages.
+   */
+  reflowMidgardTitleSpace(blocks: TitleSpaceBlocks): void;
+  /** Current midGard A4 page metas / overflows after last pack (null if not A4 midGard). */
+  getMidgardA4Snapshot(): {
+    pageCount: number;
+    pageRanges: string[];
+    titleSpaceBlocks: number;
+    titleBlocksOnPage1: number;
+    measureOrder: number[];
+    overflows: MidgardLayoutOverflow[];
+  } | null;
 }
 
 function toneClass(tone: InspectorLine['tone']): string {
@@ -220,25 +242,31 @@ export function mountScoreWorkspace(options: {
   engravedParent: HTMLElement;
   song: Song;
   engravedMeasureNumbers: readonly number[];
+  /** Blank title-space blocks on midGard page 1 left (0–4). Default 2 for A4 Étude. */
+  titleSpaceBlocks?: TitleSpaceBlocks;
 }): MusicalDataInspectorResult {
   const { workspace, engravedParent, song, engravedMeasureNumbers } = options;
+  let titleSpaceBlocks: TitleSpaceBlocks = options.titleSpaceBlocks ?? 2;
+  const useA4 = songUsesA4Portrait(song);
   const musicRows = [...engravedParent.querySelectorAll<HTMLElement>(':scope > .measures-row')];
   const activeRows = activeMeasureRows(song.header.measureRows, [...engravedMeasureNumbers]);
 
-  if (musicRows.length !== activeRows.length) {
+  if (!useA4 && musicRows.length !== activeRows.length) {
     throw new Error(
       `Workspace row mismatch: music=${musicRows.length} plan=${activeRows.length}`
     );
   }
 
-  const selection = createMeasureSelection(activeRows[0]?.[0] ?? null);
+  const selection = createMeasureSelection(
+    (useA4 ? engravedMeasureNumbers[0] : activeRows[0]?.[0]) ?? null
+  );
   const sharedEl = renderSharedCard(song);
   const showSpecialStaff = songSupportsMidgardSpecialStaff(song);
   const specialStaff = showSpecialStaff
     ? createSpecialStaffPanel(song, engravedMeasureNumbers)
     : null;
 
-  if (specialStaff && specialStaff.rows.length !== activeRows.length) {
+  if (!useA4 && specialStaff && specialStaff.rows.length !== activeRows.length) {
     throw new Error(
       `Special Staff row mismatch: special=${specialStaff.rows.length} plan=${activeRows.length}`
     );
@@ -248,10 +276,17 @@ export function mountScoreWorkspace(options: {
   scoreStack.className = 'workspace-score-stack';
   scoreStack.setAttribute(
     'aria-label',
-    showSpecialStaff ? 'midGard and traditional score rows' : 'Traditional score rows'
+    useA4
+      ? 'midGard and traditional A4 pages'
+      : showSpecialStaff
+        ? 'midGard and traditional score rows'
+        : 'Traditional score rows'
   );
   if (!showSpecialStaff) {
     scoreStack.classList.add('workspace-score-stack--traditional-only');
+  }
+  if (useA4) {
+    scoreStack.classList.add('workspace-score-stack--a4');
   }
 
   // Compat alias: musicStack points at scoreStack so existing callers keep working.
@@ -278,37 +313,208 @@ export function mountScoreWorkspace(options: {
   inspectorStack.append(sharedEl, panelsHost);
 
   const segmentEls: HTMLElement[] = [];
-  activeRows.forEach((numbers, i) => {
-    const scoreRow = document.createElement('div');
-    scoreRow.className = 'score-row';
-    scoreRow.dataset.rowIndex = String(i);
-    scoreRow.setAttribute(
-      'aria-label',
-      `Score row ${i + 1}: measures ${numbers.join(', ')}`
-    );
 
-    const seg = document.createElement('div');
-    seg.className = 'sheet-row-segment';
-    const musicRow = musicRows[i];
-    if (!musicRow) {
-      throw new Error(`Missing traditional measures-row for plan row ${i}`);
-    }
-    seg.appendChild(musicRow);
-    segmentEls.push(seg);
+  let reflowMidgardTitleSpaceImpl: (blocks: TitleSpaceBlocks) => void = () => {
+    /* no-op when not A4 midGard */
+  };
+  let getMidgardA4SnapshotImpl: MusicalDataInspectorResult['getMidgardA4Snapshot'] = () => null;
 
-    if (specialStaff) {
-      const specialRow = specialStaff.rows[i]!;
-      // Detach from standalone panel wrapper; mount beside this traditional row.
-      specialRow.el.remove();
-      scoreRow.append(specialRow.el, seg);
-    } else {
-      scoreRow.append(seg);
+  if (useA4) {
+    // Collect traditionally engraved measure DIVs (already width-packed into rows).
+    const tradSized = engravedMeasureNumbers.map((n) => {
+      const el = engravedParent.querySelector<HTMLElement>(`.measure[data-measure="${n}"]`);
+      if (!el) throw new Error(`A4 layout: missing traditional measure ${n}`);
+      const width = Number(el.dataset.engravedWidth) || 120;
+      const height = Number(el.dataset.engravedHeight) || 80;
+      return { measureNumber: n, width, height, element: el };
+    });
+
+    const midSized: SizedMeasure[] =
+      specialStaff?.rows.map((row) => {
+        const n = row.measureNumbers[0]!;
+        const minHost = row.minimizedVersionEl.querySelector<HTMLElement>(
+          `.special-staff-measure[data-special-measure="${n}"]`
+        );
+        const fullHost = row.fullVersionEl.querySelector<HTMLElement>(
+          `.special-staff-measure[data-special-measure="${n}"]`
+        );
+        if (!minHost && !fullHost) throw new Error(`A4 layout: missing midGard measure ${n}`);
+        // Keep both versions together so Maximized staff toggle still works.
+        const wrap = document.createElement('div');
+        wrap.className = 'special-staff-row a4-special-measure-host';
+        wrap.dataset.rowIndex = String(row.rowIndex);
+        const measuresRoot = row.el.querySelector('.special-staff-measures');
+        if (measuresRoot) wrap.appendChild(measuresRoot);
+        else wrap.appendChild(row.el);
+        const width =
+          Number(minHost?.dataset.engravedWidth) ||
+          Number(fullHost?.dataset.engravedWidth) ||
+          120;
+        const heightMin = Number(minHost?.dataset.engravedHeight) || 80;
+        const heightFull = Number(fullHost?.dataset.engravedHeight) || heightMin;
+        const heightMax = Math.max(heightMin, heightFull);
+        // Place each staff version into the full-height frame so absolute pitches share Y
+        // before the 90° CW rotation (minimized crops groups via yOffset).
+        const fullYOff = Number(fullHost?.dataset.yOffset) || 0;
+        const fullTopPad = Number(fullHost?.dataset.topPad) || 0;
+        const versionHosts: HTMLElement[] = [fullHost, minHost].filter(
+          (h): h is HTMLElement => h != null
+        );
+        for (const host of versionHosts) {
+          const yOff = Number(host.dataset.yOffset) || 0;
+          const topPad = Number(host.dataset.topPad) || 0;
+          const shiftY = fullYOff + fullTopPad - (yOff + topPad);
+          host.style.position = 'absolute';
+          host.style.left = '0';
+          host.style.top = `${shiftY}px`;
+        }
+        if (measuresRoot instanceof HTMLElement) {
+          measuresRoot.style.position = 'relative';
+          measuresRoot.style.width = `${width}px`;
+          measuresRoot.style.height = `${heightMax}px`;
+        }
+        return {
+          measureNumber: n,
+          width,
+          height: heightMin,
+          heightMax,
+          // Pitch frame = full staff (yOffset/topPad of full version).
+          yOffset: fullYOff,
+          topPad: fullTopPad,
+          bottomPad: Number(fullHost?.dataset.bottomPad) || 0,
+          element: wrap,
+        };
+      }) ?? [];
+
+    // Kept for title-space reflow without re-engraving.
+    let midgardColumnEl: HTMLElement | null = null;
+    let lastMidOverflows: MidgardLayoutOverflow[] = [];
+
+    const mountMidgardColumn = (blocks: TitleSpaceBlocks) => {
+      if (!midSized.length) {
+        midgardColumnEl = null;
+        lastMidOverflows = [];
+        return null;
+      }
+      const built = buildMidgardVerticalA4Column({
+        measures: midSized,
+        titleSpaceBlocks: blocks,
+      });
+      midgardColumnEl = built.column;
+      lastMidOverflows = built.overflows;
+      return built;
+    };
+
+    const midCol = mountMidgardColumn(titleSpaceBlocks);
+    const tradCol = buildA4PageColumn({ notation: 'traditional', measures: tradSized });
+
+    const dual = document.createElement('div');
+    dual.className = 'a4-dual-columns';
+    if (midCol) dual.appendChild(midCol.column);
+    dual.appendChild(tradCol.column);
+    dual.dataset.midgardPages = String(midCol?.pageCount ?? 0);
+    dual.dataset.traditionalPages = String(tradCol.pageCount);
+    dual.dataset.titleSpaceBlocks = String(titleSpaceBlocks);
+    if (midCol?.overflows.length) {
+      dual.dataset.midgardOverflows = String(midCol.overflows.length);
     }
-    scoreStack.appendChild(scoreRow);
-  });
+
+    const printBar = document.createElement('div');
+    printBar.className = 'a4-print-bar app-chrome';
+    printBar.innerHTML = `
+      <span class="a4-print-label">Print</span>
+      <button type="button" class="a4-print-btn" data-print="midgard">midGard pages</button>
+      <button type="button" class="a4-print-btn" data-print="traditional">Traditional pages</button>
+      <span class="a4-print-hint">Portrait A4 · outlines hidden when printing</span>
+    `;
+    printBar.addEventListener('click', (ev) => {
+      const btn = (ev.target as Element | null)?.closest?.('button[data-print]') as HTMLElement | null;
+      if (!btn) return;
+      const which = btn.dataset.print;
+      document.documentElement.dataset.printNotation = which ?? '';
+      window.print();
+      window.setTimeout(() => {
+        delete document.documentElement.dataset.printNotation;
+      }, 500);
+    });
+
+    scoreStack.append(printBar, dual);
+
+    reflowMidgardTitleSpaceImpl = (blocks: TitleSpaceBlocks) => {
+      titleSpaceBlocks = blocks;
+      const prev = midgardColumnEl;
+      const built = mountMidgardColumn(blocks);
+      if (!built) return;
+      if (prev?.parentElement === dual) {
+        dual.replaceChild(built.column, prev);
+      } else {
+        dual.insertBefore(built.column, dual.firstChild);
+      }
+      dual.dataset.midgardPages = String(built.pageCount);
+      dual.dataset.titleSpaceBlocks = String(blocks);
+      if (built.overflows.length) dual.dataset.midgardOverflows = String(built.overflows.length);
+      else delete dual.dataset.midgardOverflows;
+    };
+
+    getMidgardA4SnapshotImpl = () => {
+      const col = midgardColumnEl;
+      if (!col) return null;
+      const pages = [...col.querySelectorAll(':scope > .a4-page')];
+      const pageRanges = pages.map((p) => {
+        const meta = p.querySelector('.a4-page-meta')?.textContent?.trim() ?? '';
+        return meta;
+      });
+      const page1Left = pages[0]?.querySelector(
+        '.a4-midgard-reading-column--left'
+      ) as HTMLElement | null;
+      const titleBlocksOnPage1 =
+        page1Left?.querySelectorAll(':scope > .a4-title-space-block').length ?? 0;
+      // Title blocks must never appear outside page-1 left.
+      const measureOrder = [
+        ...col.querySelectorAll('.a4-midgard-rotate-slot[data-measure]'),
+      ].map((el) => Number((el as HTMLElement).dataset.measure));
+      return {
+        pageCount: pages.length,
+        pageRanges,
+        titleSpaceBlocks,
+        titleBlocksOnPage1,
+        measureOrder,
+        overflows: [...lastMidOverflows],
+      };
+    };
+  } else {
+    activeRows.forEach((numbers, i) => {
+      const scoreRow = document.createElement('div');
+      scoreRow.className = 'score-row';
+      scoreRow.dataset.rowIndex = String(i);
+      scoreRow.setAttribute(
+        'aria-label',
+        `Score row ${i + 1}: measures ${numbers.join(', ')}`
+      );
+
+      const seg = document.createElement('div');
+      seg.className = 'sheet-row-segment';
+      const musicRow = musicRows[i];
+      if (!musicRow) {
+        throw new Error(`Missing traditional measures-row for plan row ${i}`);
+      }
+      seg.appendChild(musicRow);
+      segmentEls.push(seg);
+
+      if (specialStaff) {
+        const specialRow = specialStaff.rows[i]!;
+        // Detach from standalone panel wrapper; mount beside this traditional row.
+        specialRow.el.remove();
+        scoreRow.append(specialRow.el, seg);
+      } else {
+        scoreRow.append(seg);
+      }
+      scoreStack.appendChild(scoreRow);
+    });
+  }
 
   workspace.replaceChildren();
-  // Score stack (midGard | traditional per row) · Data Inspector.
+  // Score stack (midGard | traditional) · Data Inspector.
   workspace.append(scoreStack, inspectorStack);
   engravedParent.replaceChildren();
 
@@ -319,10 +525,13 @@ export function mountScoreWorkspace(options: {
   }
 
   function syncHeights(): void {
-    // Traditional sheet-row segments remain dimensionally authoritative.
+    // Traditional sheet-row segments remain dimensionally authoritative (row layout).
+    // A4 mode: inspector stacks freely beside the page columns.
     const musicHeight = scoreStack.offsetHeight;
     inspectorStack.style.height = `${musicHeight}px`;
     panelsHost.style.height = `${musicHeight}px`;
+
+    if (useA4) return;
 
     segmentEls.forEach((seg, i) => {
       const panel = panels[i];
@@ -386,6 +595,8 @@ export function mountScoreWorkspace(options: {
     selection,
     sharedEl,
     syncHeights,
+    reflowMidgardTitleSpace: reflowMidgardTitleSpaceImpl,
+    getMidgardA4Snapshot: getMidgardA4SnapshotImpl,
     dispose() {
       ro.disconnect();
       musicStack.removeEventListener('click', measureClickHandler);

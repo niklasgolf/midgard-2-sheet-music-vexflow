@@ -43,8 +43,14 @@ function collectIdsFromContent(item: SerializableEasyScoreContent, into: Set<str
     if (into.has(id)) issues.push({ path, message: `Duplicate note id "${id}"` });
     into.add(id);
   }
-  if ('note' in item && item.note && typeof item === 'object') {
-    // id already handled
+  if ('grace' in item && item.grace && typeof item === 'object') {
+    const grace = (item as { grace?: { notes?: readonly { id?: string }[] } }).grace;
+    grace?.notes?.forEach((g, gi) => {
+      if (typeof g.id === 'string') {
+        if (into.has(g.id)) issues.push({ path: `${path}.grace.notes[${gi}]`, message: `Duplicate note id "${g.id}"` });
+        into.add(g.id);
+      }
+    });
   }
 }
 

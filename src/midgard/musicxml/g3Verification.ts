@@ -716,12 +716,13 @@ export function verifyEtudeSong(song: Song, diagnostics: ConversionDiagnostic[])
       : fail(`open-tie count=${openTies.length}`)
   );
   const byPitch = new Map(openTies.map((d) => [d.pitch, d]));
-  // Source M2 has tie-stop on F#4 only; D#4 tie-start has no matching stop in the MXL.
+  // Source M2: F#4 stop in voice 1; D#4 stop in voice 3 (cross-voice chord-member tie).
   out.push(
     byPitch.get('D#4')?.noteId === 'r1-0-3' &&
       byPitch.get('D#4')?.chordMemberIndex === 0 &&
-      byPitch.get('D#4')?.endpointOutsideSelection !== true
-      ? pass('Étude open tie D#4 chord member 0 (no source stop beyond preview)')
+      byPitch.get('D#4')?.endpointOutsideSelection === true &&
+      byPitch.get('D#4')?.endpointMeasureNumber === '2'
+      ? pass('Étude open tie D#4 chord member 0 with cross-voice endpoint outside selection (M2)')
       : fail(`D#4 open-tie: ${JSON.stringify(byPitch.get('D#4'))}`)
   );
   out.push(

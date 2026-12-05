@@ -7,7 +7,12 @@ export {
   type ConvertToSongOptions,
   type ConvertToSongResult,
 } from './toSong';
-export { easyScoreDurationToken, spanTokenFromRational, timeSignatureToken } from './durationTokens';
+export {
+  easyScoreDurationToken,
+  easyScoreGraphicalDurationToken,
+  spanTokenFromRational,
+  timeSignatureToken,
+} from './durationTokens';
 export {
   accidentalFromAlter,
   clefFromMusicXml,

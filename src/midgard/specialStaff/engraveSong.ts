@@ -56,20 +56,36 @@ export interface AllRowsDualEngraveResult {
 }
 
 /**
- * All musical rows from Song.header.measureRows (authoritative).
+ * All musical rows from Song.header.measureRows (authoritative for Ballade / row layout).
+ * For A4 portrait Songs, returns one measure per row so widths can be packed independently.
  * Optional `available` filters to measures already engraved traditionally.
  */
 export function specialStaffAllRows(
   song: Song,
   available?: Iterable<number>
 ): number[][] {
+  const set = available
+    ? available instanceof Set
+      ? available
+      : new Set(available)
+    : null;
+
+  if (song.header.extras?.pageLayout === 'a4-portrait') {
+    const nums = set
+      ? [...set].filter((n) => Number.isFinite(n)).sort((a, b) => a - b)
+      : (() => {
+          const planned = song.header.measureRows ?? [];
+          return planned.flat().map(Number).filter((n) => Number.isFinite(n));
+        })();
+    return nums.map((n) => [n]);
+  }
+
   const planned = song.header.measureRows;
   const rows =
     Array.isArray(planned) && planned.length > 0
       ? planned.map((row) => row.map((n) => Number(n)).filter((n) => Number.isFinite(n)))
       : [[0, 1]];
-  if (!available) return rows;
-  const set = available instanceof Set ? available : new Set(available);
+  if (!set) return rows;
   return rows.map((row) => row.filter((n) => set.has(n))).filter((row) => row.length > 0);
 }
 
@@ -106,46 +122,51 @@ function engraveRowWithLayout(
       // Minimized pass mirrors full widths for every measure (including Type B M0).
       const forcedWidth = forcedWidths?.[i];
 
-      if (n === 0) {
-        const m0Policy = song.music.measure0;
-        if (m0Policy.kind === 'anacrusis') {
-          const pickupIndex = m0Policy.compositionMeasureIndex ?? 0;
-          const pair = measurePairAt(composition, pickupIndex);
-          const m0 = engraveMidgardMeasure0({
-            parent: staging,
-            context,
-            layout,
-            trebleMeasure: pair.treble,
-            bassMeasure: pair.bass,
-            forcedWidth,
-          });
-          hosts.push(m0.host);
-        } else {
-          const m0 = engraveMidgardMeasure0({
-            parent: staging,
-            context,
-            layout,
-            forcedWidth,
-          });
-          hosts.push(m0.host);
+      try {
+        if (n === 0) {
+          const m0Policy = song.music.measure0;
+          if (m0Policy.kind === 'anacrusis') {
+            const pickupIndex = m0Policy.compositionMeasureIndex ?? 0;
+            const pair = measurePairAt(composition, pickupIndex);
+            const m0 = engraveMidgardMeasure0({
+              parent: staging,
+              context,
+              layout,
+              trebleMeasure: pair.treble,
+              bassMeasure: pair.bass,
+              forcedWidth,
+            });
+            hosts.push(m0.host);
+          } else {
+            const m0 = engraveMidgardMeasure0({
+              parent: staging,
+              context,
+              layout,
+              forcedWidth,
+            });
+            hosts.push(m0.host);
+          }
+          continue;
         }
-        continue;
-      }
 
-      const index = compositionIndexForOrdinaryMeasure(song, n);
-      const pair = measurePairAt(composition, index);
-      const engraved = engraveMidgardOrdinaryMeasure({
-        parent: staging,
-        context,
-        ordinaryMeasure: n,
-        trebleMeasure: pair.treble,
-        bassMeasure: pair.bass,
-        composition,
-        placeText: false,
-        layout,
-        forcedWidth,
-      });
-      hosts.push(engraved.host);
+        const index = compositionIndexForOrdinaryMeasure(song, n);
+        const pair = measurePairAt(composition, index);
+        const engraved = engraveMidgardOrdinaryMeasure({
+          parent: staging,
+          context,
+          ordinaryMeasure: n,
+          trebleMeasure: pair.treble,
+          bassMeasure: pair.bass,
+          composition,
+          placeText: false,
+          layout,
+          forcedWidth,
+        });
+        hosts.push(engraved.host);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(`midGard engrave failed at measure ${n}: ${detail}`);
+      }
     }
 
     let topPad = 0;
@@ -179,6 +200,13 @@ function engraveRowWithLayout(
       const w = Number(svg.getAttribute('width')) || host.getWidth();
       const h = Number(svg.getAttribute('height')) || layout.staffHeight;
       host.setContentViewBox(0, 0, w, h);
+      host.element.dataset.engravedWidth = String(w);
+      host.element.dataset.engravedHeight = String(h);
+      host.element.dataset.yOffset = String(layout.yOffset);
+      host.element.dataset.topPad = String(topPad);
+      host.element.dataset.bottomPad = String(bottomPad);
+      host.element.dataset.staffHeight = String(layout.staffHeight);
+      host.element.dataset.staffKind = layout.kind;
     }
 
     for (const host of hosts) {

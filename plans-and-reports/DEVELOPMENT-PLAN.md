@@ -1,6 +1,6 @@
 # midGard Sheet Music v2 — Architecture & Development Plan
 
-**Status:** Phase G3 complete — Étude opening preview (M0–M1) as validated Song in traditional + midGard; next is G4 (complete Étude on portrait A4 pages).  
+**Status:** Phase G4 complete for visual review — complete Étude Op. 10 No. 3 on portrait A4 pages in both notation systems; next is visual/print review then any G4 follow-ups.  
 **Date:** 2026-12-05  
 **Guiding principle:** VexFlow engraving algorithms · Pure SVG · One measure = one DIV = one SVG · Measure 0 for signatures · Maximum musical precision, minimum visual distraction  
 **Phase A detail:** See `PHASE-A-REPORT.md`  
@@ -28,7 +28,8 @@
 **Phase F6 detail:** See `PHASE-F6-REPORT.md`  
 **Phase G1 detail:** See `PHASE-G1-REPORT.md`  
 **Phase G2 detail:** See `PHASE-G2-REPORT.md`  
-**Phase G3 detail:** See `PHASE-G3-REPORT.md` (complete for opening-preview scope)
+**Phase G3 detail:** See `PHASE-G3-REPORT.md` (complete for opening-preview scope)  
+**Phase G4 detail:** See `PHASE-G4-REPORT.md` (complete Étude on portrait A4 — visual review)
 
 **Plans and reports:** All phase plans and reports (`DEVELOPMENT-PLAN.md`, `PHASE-*-PLAN.md`, `PHASE-*-REPORT.md`) live under `plans-and-reports/`. Keep new phase plans and reports there (do not add them at the project root).
 
@@ -538,7 +539,7 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 | **G1** | Investigate MXL / MusicXML / OSMD / Song mapping; architecture decision | **Done** — see `PHASE-G1-REPORT.md` |
 | **G2** | MXL extraction + MusicXML → importer IR; M0/M1 verification | **Done** — see `PHASE-G2-REPORT.md` |
 | **G3** | IR → Song (M0+M1) + Type B engraving in traditional + midGard; local Étude auto-preview | **Done** — see `PHASE-G3-REPORT.md` |
-| **G4** | **Complete Étude** on **portrait A4 pages** in **both** notation systems (measure DIVs → rows → pages; midGard left / traditional right; independent breaks; on-screen red outlines; print one notation without outlines) | **Not started** — supersedes older “first row” / “complete Étude” split |
+| **G4** | **Complete Étude** on **portrait A4 pages** in **both** notation systems (measure DIVs → rows → pages; midGard left / traditional right; independent breaks; on-screen red outlines; print one notation without outlines) | **Complete for visual review** — see `PHASE-G4-REPORT.md` |
 | Later | General MusicXML import UI; permanent IndexedDB for imports; cross-bar tie graphics | Deferred (called out in G3 remaining limitations) |
 
 **G3 verified highlights (opening preview):** scientific MIDI octave fix; white-field rests; green LH stems down; chromatic same-key longer-hold omit (Song + traditional keep both events); `verify:g2` / `verify:g3` / `tsc` / production build green. Preview remains **in memory** only.
@@ -610,7 +611,7 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 - [x] **Phase G1** — MusicXML import investigation (Étude Op. 10 No. 3)  
 - [x] **Phase G2** — MXL extraction + musical IR; Étude M0/M1 verified (`npm run verify:g2`)  
 - [x] **Phase G3** — IR → Song (M0+M1) + Type B traditional/midGard; Étude opening preview (`npm run verify:g3`)  
-- [ ] **Phase G4** — Complete Étude on portrait A4 pages (both notation systems; independent page breaks)  
+- [x] **Phase G4** — Complete Étude on portrait A4 pages (both notation systems; independent page breaks) — visual review pending  
 - [ ] **Phase D** — Continuation markings / remaining multi-SVG spans / Convex / editor  
 - [ ] Later — General MusicXML import UI; IndexedDB permanence for imports; cross-bar tie graphics  
 
@@ -620,7 +621,7 @@ The general engraver reads the selected Song’s plan (never hardcodes Ballade).
 
 Phase **G3** is closed for the agreed opening-preview scope (`PHASE-G3-REPORT.md`).  
 
-**Next:** Phase **G4** — complete Étude on portrait A4 pages in both the midGard and traditional views (rows of measure DIV/SVGs flowing onto pages; midGard page stack left, traditional right; independent breaks; thin red on-screen page outlines; print one notation at a time without outlines).
+**Next:** Visual / print review of Phase **G4** (complete Étude on portrait A4 in both views). Then deferred work: general import UI, permanent IndexedDB, cross-bar tie graphics.
 
 ---
 

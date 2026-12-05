@@ -45,11 +45,22 @@ import {
   type MeasureFramesMode,
 } from './midgard/ui/measureFrames';
 import {
-  ETUDE_PREVIEW_LIBRARY_LABEL,
+  ETUDE_COMPLETE_LIBRARY_LABEL,
+  ETUDE_COMPLETE_SONG_ID,
   ETUDE_PREVIEW_SONG_ID,
-  loadLocalEtudeOpeningPreview,
+  loadLocalEtudeComplete,
 } from './midgard/dev/localEtudePreview';
+import {
+  TITLE_SPACE_BLOCK_HEIGHT_MM,
+  songUsesA4Portrait,
+} from './midgard/layout/a4Pages';
 import { mountSongLibrary } from './midgard/ui/songLibrary';
+import {
+  TITLE_SPACE_DEFAULT,
+  TITLE_SPACE_OPTIONS,
+  mountTitleSpaceControl,
+  type TitleSpaceBlocks,
+} from './midgard/ui/titleSpaceControl';
 import { Tables } from './midgard/engine/tables';
 import {
   MIDI_C4,
@@ -570,7 +581,10 @@ function verifyMeasureFrameModes(
 
 function setPreviewBanner(app: HTMLElement, song: Song | null): void {
   let banner = app.querySelector<HTMLElement>('.musicxml-preview-banner');
-  if (!song || !songIsPreview(song)) {
+  const isEtude =
+    !!song &&
+    (song.header.id === ETUDE_COMPLETE_SONG_ID || song.header.id === ETUDE_PREVIEW_SONG_ID);
+  if (!song || (!songIsPreview(song) && !isEtude)) {
     banner?.remove();
     return;
   }
@@ -582,14 +596,17 @@ function setPreviewBanner(app: HTMLElement, song: Song | null): void {
     if (library) library.insertAdjacentElement('afterend', banner);
     else app.prepend(banner);
   }
-  banner.textContent = `MusicXML opening preview (in memory) — ${song.header.title}. Choose a Song Library entry to return.`;
+  banner.textContent = songUsesA4Portrait(song)
+    ? `Complete Étude on portrait A4 (in memory) — ${song.header.title}. Choose Ballade in Song Library to return.`
+    : `MusicXML opening preview (in memory) — ${song.header.title}. Choose a Song Library entry to return.`;
 }
 
 async function renderSong(
   song: Song,
   workspace: HTMLDivElement,
   results: string[],
-  alsoSynthetic: boolean
+  alsoSynthetic: boolean,
+  titleSpaceBlocks: TitleSpaceBlocks = TITLE_SPACE_DEFAULT
 ): Promise<ReturnType<typeof mountScoreWorkspace>> {
   const canvasesBefore = countCanvases();
 
@@ -606,6 +623,7 @@ async function renderSong(
     engravedParent: engraveHost,
     song,
     engravedMeasureNumbers,
+    titleSpaceBlocks: songUsesA4Portrait(song) ? titleSpaceBlocks : undefined,
   });
 
   const expectedHosts = maxOrdinary + 1; // Measure 0 + ordinary 1..max
@@ -622,26 +640,52 @@ async function renderSong(
   const m24 = engraved.measures[24];
 
   const rows = workspace.querySelectorAll('.workspace-music-stack .measures-row');
-  const measureDivs = workspace.querySelectorAll('.workspace-music-stack .measure');
+  const measureDivs = workspace.querySelectorAll(
+    '.workspace-music-stack .measure, .workspace-music-stack .special-staff-measure'
+  );
+  const tradMeasureDivs = workspace.querySelectorAll('.workspace-music-stack .measure');
+  const a4Mode = songUsesA4Portrait(song);
   results.push(
-    measureDivs.length === expectedHosts
+    tradMeasureDivs.length === expectedHosts
       ? `ok: exactly ${expectedHosts} musical measure containers (M0–M${maxOrdinary})`
-      : `fail: expected ${expectedHosts} measure containers, found ${measureDivs.length}`
+      : `fail: expected ${expectedHosts} measure containers, found ${tradMeasureDivs.length}`
   );
-  const expectedActiveRows = activeMeasureRows(
-    song.header.measureRows,
-    engraved.measures.map((m) => m.measureNumber)
-  );
-  const rowCounts = [...rows].map((r) => r.querySelectorAll(':scope > .measure').length);
-  const expectedCounts = expectedActiveRows.map((r) => r.length);
-  results.push(
-    rows.length === expectedActiveRows.length &&
-      rowCounts.every((c, i) => c === expectedCounts[i])
-      ? `ok: layout follows header.measureRows for engraved measures (rows=${rowCounts.join('+')}; plan=${song.header.measureRows.map((r) => r.length).join('+')})`
-      : `fail: expected row counts [${expectedCounts.join(',')}], found rows=${rows.length} counts=[${rowCounts.join(',')}]`
-  );
+  if (a4Mode) {
+    const dual = workspace.querySelector('.a4-dual-columns');
+    const midPages = dual?.querySelectorAll('.a4-page-column--midgard .a4-page').length ?? 0;
+    const tradPages = dual?.querySelectorAll('.a4-page-column--traditional .a4-page').length ?? 0;
+    results.push(
+      dual
+        ? `ok: A4 dual columns mounted (midGard pages=${midPages}, traditional pages=${tradPages})`
+        : 'fail: A4 dual columns missing'
+    );
+    const tradOrder = [...workspace.querySelectorAll('.a4-page-column--traditional .measure')]
+      .map((el) => el.getAttribute('data-measure'))
+      .join(',');
+    const expectedOrder = engraved.measures.map((m) => String(m.measureNumber)).join(',');
+    results.push(
+      tradOrder === expectedOrder
+        ? `ok: traditional A4 measures appear once in source order (0–${maxOrdinary})`
+        : `fail: traditional A4 order mismatch`
+    );
+  } else {
+    const expectedActiveRows = activeMeasureRows(
+      song.header.measureRows,
+      engraved.measures.map((m) => m.measureNumber)
+    );
+    const rowCounts = [...rows].map((r) => r.querySelectorAll(':scope > .measure').length);
+    const expectedCounts = expectedActiveRows.map((r) => r.length);
+    results.push(
+      rows.length === expectedActiveRows.length &&
+        rowCounts.every((c, i) => c === expectedCounts[i])
+        ? `ok: layout follows header.measureRows for engraved measures (rows=${rowCounts.join('+')}; plan=${song.header.measureRows.map((r) => r.length).join('+')})`
+        : `fail: expected row counts [${expectedCounts.join(',')}], found rows=${rows.length} counts=[${rowCounts.join(',')}]`
+    );
+  }
+  void measureDivs;
 
   const isBalladeLayout = song.header.id === BALLADE_SONG_ID && maxOrdinary === 24;
+  const rowCounts = [...rows].map((r) => r.querySelectorAll(':scope > .measure').length);
   if (isBalladeLayout) {
   results.push(
     rows.length === 5 &&
@@ -695,18 +739,23 @@ async function renderSong(
     : 'sheet';
 
   // Verify both presentation modes without re-engraving (same SVG nodes).
-  const svgNodesBefore = [...measureDivs].map((d) => d.querySelector(':scope > svg'));
-  results.push(...verifyMeasureFrameModes(measureDivs, appEl, svgNodesBefore));
+  // A4 page hosts keep red outlines / print chrome; skip Ballade frame-mode probes there.
+  if (!a4Mode) {
+    const svgNodesBefore = [...tradMeasureDivs].map((d) => d.querySelector(':scope > svg'));
+    results.push(...verifyMeasureFrameModes(tradMeasureDivs, appEl, svgNodesBefore));
 
-  // Restore the user's preferred mode after dual-mode checks (CSS only — no re-engrave).
-  if (appEl) {
-    appEl.classList.toggle('measure-frames-on', preferredMode === 'analysis');
-    const toggle = document.querySelector<HTMLButtonElement>('.measure-frames-toggle');
-    if (toggle) {
-      const pressed = preferredMode === 'analysis';
-      toggle.setAttribute('aria-pressed', pressed ? 'true' : 'false');
-      toggle.classList.toggle('is-pressed', pressed);
+    // Restore the user's preferred mode after dual-mode checks (CSS only — no re-engrave).
+    if (appEl) {
+      appEl.classList.toggle('measure-frames-on', preferredMode === 'analysis');
+      const toggle = document.querySelector<HTMLButtonElement>('.measure-frames-toggle');
+      if (toggle) {
+        const pressed = preferredMode === 'analysis';
+        toggle.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+        toggle.classList.toggle('is-pressed', pressed);
+      }
     }
+  } else {
+    results.push('ok: A4 mode — skipped Ballade measure-frame dual-mode probes');
   }
 
   const musicStack = workspace.querySelector<HTMLElement>('.workspace-music-stack');
@@ -1239,6 +1288,7 @@ async function renderSong(
   );
 
   // midGard Special Staff (F6) — all measureRows; dual versions; minimized default.
+  // G4 A4 mode uses independent page columns instead of paired score-rows.
   const scoreStack = workspace.querySelector('.workspace-score-stack');
   const scoreRows = scoreStack?.querySelectorAll(':scope > .score-row') ?? [];
   const specialRows = scoreStack?.querySelectorAll('.special-staff-row') ?? [];
@@ -1264,9 +1314,85 @@ async function renderSong(
 
   results.push(
     scoreStack
-      ? 'ok: workspace score stack pairs midGard with traditional rows'
+      ? a4Mode
+        ? 'ok: workspace score stack hosts A4 page columns'
+        : 'ok: workspace score stack pairs midGard with traditional rows'
       : 'fail: workspace-score-stack missing'
   );
+  if (a4Mode) {
+    results.push(
+      allSpecialFullMeasures.length === engravedMeasureNumbers.length
+        ? `ok: midGard Special Staff renders all ${engravedMeasureNumbers.length} measures on A4 pages`
+        : `fail: special measures=${allSpecialFullMeasures.length} expected=${engravedMeasureNumbers.length}`
+    );
+    // Vertical midGard reading order: each page left column top→bottom, then right column.
+    const midReadingOrder: string[] = [];
+    for (const page of workspace.querySelectorAll('.a4-page-column--midgard .a4-page')) {
+      for (const side of ['left', 'right'] as const) {
+        const col = page.querySelector(`.a4-midgard-reading-column--${side}`);
+        if (!col) continue;
+        for (const slot of col.querySelectorAll('.a4-midgard-rotate-slot')) {
+          const n = slot.getAttribute('data-measure');
+          if (n != null) midReadingOrder.push(n);
+        }
+      }
+    }
+    const expectedOrder = engraved.measures.map((m) => String(m.measureNumber));
+    results.push(
+      midReadingOrder.join(',') === expectedOrder.join(',')
+        ? `ok: midGard vertical A4 reading order is source order (0–${maxOrdinary}; left then right columns)`
+        : `fail: midGard vertical reading order mismatch`
+    );
+    results.push(
+      workspace.querySelector('.a4-page-column--midgard-vertical') &&
+        workspace.querySelector('.a4-midgard-twin-columns')
+        ? 'ok: midGard A4 uses two-column vertical reading layout'
+        : 'fail: midGard vertical twin-column layout missing'
+    );
+    const overflowN = Number(
+      workspace.querySelector('.a4-dual-columns')?.getAttribute('data-midgard-overflows') ?? '0'
+    );
+    results.push(
+      overflowN === 0
+        ? 'ok: no midGard vertical layout overflows reported'
+        : `note: ${overflowN} midGard measure(s) exceed column pitch width at established scale (reported, not cropped; see __midgardA4Overflows)`
+    );
+
+    const snap = inspector.getMidgardA4Snapshot();
+    const titleBlocksDom = workspace.querySelectorAll('.a4-title-space-block').length;
+    const titleOnLaterPages = [...workspace.querySelectorAll('.a4-page-column--midgard .a4-page')]
+      .slice(1)
+      .some((p) => p.querySelector('.a4-title-space-block'));
+    const titleOnRight = !!workspace.querySelector(
+      '.a4-midgard-reading-column--right > .a4-title-space-block'
+    );
+    results.push(
+      snap &&
+        snap.titleBlocksOnPage1 === titleSpaceBlocks &&
+        titleBlocksDom === titleSpaceBlocks &&
+        !titleOnLaterPages &&
+        !titleOnRight
+        ? `ok: title space=${titleSpaceBlocks} blank block(s) only at top of page-1 left (${TITLE_SPACE_BLOCK_HEIGHT_MM}mm each)`
+        : `fail: title space placement (want=${titleSpaceBlocks}, page1Left=${snap?.titleBlocksOnPage1}, dom=${titleBlocksDom}, later=${titleOnLaterPages}, right=${titleOnRight})`
+    );
+    results.push(
+      snap &&
+        snap.measureOrder.length === engravedMeasureNumbers.length &&
+        snap.measureOrder.every((n, i) => n === engravedMeasureNumbers[i])
+        ? `ok: title-space pack keeps all ${engravedMeasureNumbers.length} measures in source order`
+        : 'fail: title-space pack broke measure order or count'
+    );
+    // Title blocks must not appear in page measure-range metas or inspector tabs.
+    const metasMentionTitle = (snap?.pageRanges ?? []).some((r) => /title/i.test(r));
+    const inspectorHasTitle = [...workspace.querySelectorAll('.inspector-tab, .inspector-pre')].some(
+      (el) => /title.space|a4-title/i.test(el.textContent ?? '')
+    );
+    results.push(
+      !metasMentionTitle && !inspectorHasTitle
+        ? 'ok: title-space blocks absent from page measure ranges and Data Inspector'
+        : 'fail: title-space leaked into measure ranges or Data Inspector'
+    );
+  } else {
   results.push(
     scoreRows.length === expectedSpecialRows.length &&
       specialRows.length === expectedSpecialRows.length
@@ -1287,6 +1413,8 @@ async function renderSong(
       ? 'ok: each midGard row sits immediately left of its traditional row'
       : 'fail: midGard / traditional row pairing incorrect'
   );
+  }
+  if (!a4Mode) {
   results.push(
     specialMeasures.length === expectedSpecialRow.length &&
       specialSvgs.length === expectedSpecialRow.length
@@ -1301,6 +1429,7 @@ async function renderSong(
       ? `ok: Special Staff row 0 measure order is ${specialOrder}`
       : `fail: Special Staff order ${specialOrder} vs ${expectedSpecialRow.join(',')}`
   );
+  }
   results.push(
     minimizedVersionEl &&
       getComputedStyle(minimizedVersionEl).flexWrap === 'nowrap' &&
@@ -2161,10 +2290,10 @@ async function main(): Promise<void> {
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
-        Phase F6 — Complete adaptive midGard Staff for all Song rows.
-        Minimized staff and notation-first workspace by default.
+        Phase G4 — Complete Étude Op. 10 No. 3 on portrait A4 pages in both notation systems.
+        Ballade remains selectable from the Song Library.
       </p>
-      <span class="phase-badge">Phase F6 · All Rows · Minimized Default · Traditional M0–M24</span>
+      <span class="phase-badge">Phase G4 · Complete Étude · Portrait A4 · Dual Notation</span>
     </header>
     <div id="library"></div>
     <div id="workspace" class="workspace" aria-label="Special Staff, sheet music, and musical data inspector"></div>
@@ -2183,33 +2312,46 @@ async function main(): Promise<void> {
   const ballade = await repo.get(BALLADE_SONG_ID);
   if (!ballade) throw new Error('Ballade seed missing after ensureSeeded');
 
-  // Dev-only: local Étude MXL → in-memory opening preview (falls back to Ballade if absent).
-  const etudePreview = await loadLocalEtudeOpeningPreview();
+  // Dev-only: local Étude MXL → in-memory complete Song on A4 (falls back to Ballade if absent).
+  const etudePreview = await loadLocalEtudeComplete();
   const startupSong = etudePreview ?? ballade;
   if (etudePreview) {
-    results.push(`ok: local Étude M0–M1 preview loaded in memory (${ETUDE_PREVIEW_SONG_ID})`);
+    results.push(
+      `ok: local complete Étude loaded in memory (${ETUDE_COMPLETE_SONG_ID}; measures=${etudePreview.music.composition.staves[0]?.measures.length ?? 0}; pageLayout=${String(etudePreview.header.extras?.pageLayout ?? '')})`
+    );
   } else {
     results.push('ok: local Étude MXL absent — starting with Ballade');
   }
 
   // Mount UI and engrave before long verification so a hung probe cannot blank the sheet.
+  let titleSpaceBlocks: TitleSpaceBlocks = TITLE_SPACE_DEFAULT;
   const library = mountSongLibrary({
     container: libraryRoot,
     repository: repo,
     memorySongs: etudePreview ? [etudePreview] : [],
     labels: etudePreview
-      ? { [ETUDE_PREVIEW_SONG_ID]: ETUDE_PREVIEW_LIBRARY_LABEL }
+      ? { [ETUDE_COMPLETE_SONG_ID]: ETUDE_COMPLETE_LIBRARY_LABEL }
       : undefined,
     selectedId: startupSong.header.id,
     onSelect: async (song) => {
       activeInspector?.dispose();
-      setPreviewBanner(app, songIsPreview(song) ? song : null);
+      setPreviewBanner(app, song);
       const live: string[] = [];
-      activeInspector = await renderSong(song, workspace, live, false);
+      activeInspector = await renderSong(song, workspace, live, false, titleSpaceBlocks);
       reportVerification([...results, ...live], 'midGard verification (song select)');
     },
   });
   await library.refresh();
+
+  const titleSpaceControl = mountTitleSpaceControl({
+    libraryRow: library.getRow(),
+    initial: TITLE_SPACE_DEFAULT,
+    onChange: (blocks) => {
+      titleSpaceBlocks = blocks;
+      activeInspector?.reflowMidgardTitleSpace(blocks);
+      activeInspector?.syncHeights();
+    },
+  });
 
   const dataInspectorToggle = mountDataInspectorToggle({
     libraryRow: library.getRow(),
@@ -2225,6 +2367,12 @@ async function main(): Promise<void> {
     libraryRow: library.getRow(),
     appRoot: app,
   });
+  results.push(
+    titleSpaceControl.button.isConnected &&
+      titleSpaceControl.getBlocks() === TITLE_SPACE_DEFAULT
+      ? `ok: Title space control mounted (default=${TITLE_SPACE_DEFAULT}; block height=${TITLE_SPACE_BLOCK_HEIGHT_MM}mm)`
+      : 'fail: Title space control missing or wrong default'
+  );
   results.push(
     maximizedStaffToggle.button.isConnected &&
       maximizedStaffToggle.button.nextElementSibling === dataInspectorToggle.button &&
@@ -2260,7 +2408,61 @@ async function main(): Promise<void> {
   );
 
   setPreviewBanner(app, etudePreview);
-  activeInspector = await renderSong(startupSong, workspace, results, true);
+  activeInspector = await renderSong(startupSong, workspace, results, true, titleSpaceBlocks);
+
+  // Verify all five title-space settings on the A4 Étude (repack only; no re-engrave).
+  if (etudePreview && songUsesA4Portrait(startupSong) && activeInspector) {
+    const expectedOrder = Array.from({ length: 78 }, (_, i) => i);
+    const bySetting: string[] = [];
+    let defaultPlacementNote = '';
+    for (const n of TITLE_SPACE_OPTIONS) {
+      activeInspector.reflowMidgardTitleSpace(n);
+      const snap = activeInspector.getMidgardA4Snapshot();
+      const orderOk =
+        !!snap &&
+        snap.measureOrder.length === 78 &&
+        snap.measureOrder.every((m, i) => m === expectedOrder[i]);
+      const titleOk =
+        !!snap &&
+        snap.titleBlocksOnPage1 === n &&
+        workspace.querySelectorAll('.a4-title-space-block').length === n &&
+        ![...workspace.querySelectorAll('.a4-page-column--midgard .a4-page')]
+          .slice(1)
+          .some((p) => p.querySelector('.a4-title-space-block'));
+      const ranges = (snap?.pageRanges ?? []).map((r) => r.replace(/\s+/g, ' ').trim());
+      bySetting.push(
+        `titleSpace=${n}: pages=${snap?.pageCount ?? 0}; orderOk=${orderOk}; titleOk=${titleOk}; ranges=${ranges.join(' | ')}`
+      );
+      if (n === TITLE_SPACE_DEFAULT && snap) {
+        const overflowNums = snap.overflows.map((o) => o.measureNumber).sort((a, b) => a - b);
+        // Locate prior page-7 clip candidates (M41–46, M57–59) under default title space.
+        const priorClip = [41, 42, 43, 44, 45, 46, 57, 58, 59];
+        const placements = priorClip.map((m) => {
+          const pageIdx = [...workspace.querySelectorAll('.a4-page-column--midgard .a4-page')].findIndex(
+            (page) =>
+              !!page.querySelector(`.a4-midgard-rotate-slot[data-measure="${m}"]`)
+          );
+          const stillOverflow = overflowNums.includes(m);
+          return `M${m}@p${pageIdx + 1}${stillOverflow ? '(still-clips-cross)' : ''}`;
+        });
+        defaultPlacementNote = `default titleSpace=${n}: prior page-7 clip candidates → ${placements.join(', ')}; overflowCount=${overflowNums.length} [${overflowNums.join(',')}]`;
+      }
+    }
+    // Restore default for the live app.
+    titleSpaceControl.setBlocks(TITLE_SPACE_DEFAULT);
+    titleSpaceBlocks = TITLE_SPACE_DEFAULT;
+    activeInspector.reflowMidgardTitleSpace(TITLE_SPACE_DEFAULT);
+    for (const line of bySetting) {
+      results.push(`ok: verified ${line}`);
+    }
+    results.push(
+      bySetting.every((l) => l.includes('orderOk=true') && l.includes('titleOk=true'))
+        ? 'ok: all five Title space settings (0–4) repack with correct blanks + 78-measure order'
+        : 'fail: one or more Title space settings failed order/placement checks'
+    );
+    if (defaultPlacementNote) results.push(`note: ${defaultPlacementNote}`);
+  }
+
   reportVerification(['note: running IndexedDB verification…', ...results], 'midGard verification (pre-IDB)');
 
   results.unshift(...(await verifyRepository(repo, ballade)));

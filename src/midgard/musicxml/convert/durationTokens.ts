@@ -62,6 +62,20 @@ export function easyScoreDurationToken(
 }
 
 /**
+ * Graphical duration token from MusicXML `<type>` (+ dots), ignoring sounding
+ * length. Used for tuplet members whose timeline duration is scaled by
+ * time-modification (e.g. triplet 16ths sound as 1/24 but engrave as `16`).
+ */
+export function easyScoreGraphicalDurationToken(type: string | null, dots: number): string | null {
+  if (!type) return null;
+  const base = durationFromNoteType(type);
+  if (!base) return null;
+  const tok = undottedToken(base);
+  if (!tok) return null;
+  return tok + '.'.repeat(Math.max(0, dots));
+}
+
+/**
  * Measure span for `SerializableMeasureSpec.span` — VF Voice meter form (`numBeats/beatValue`),
  * not an EasyScore duration letter. An eighth pickup is `1/8`; a quarter pickup is `1/4`.
  */

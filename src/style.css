@@ -655,3 +655,259 @@ header p {
   font-style: italic;
   background: transparent;
 }
+
+/* —— Phase G4: portrait A4 pages (Étude) —— */
+.workspace-score-stack--a4 {
+  gap: 1rem;
+}
+
+.a4-print-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.25rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.a4-print-btn {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+}
+
+.a4-print-btn:hover {
+  border-color: #c44;
+}
+
+.a4-print-hint {
+  color: var(--muted);
+}
+
+.a4-dual-columns {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: flex-start;
+  gap: 1.5rem;
+  width: max-content;
+}
+
+.a4-page-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  width: max-content;
+}
+
+.a4-page {
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  padding: 12mm;
+  background: #fff;
+  border: 1px solid #e33;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4mm;
+}
+
+.a4-page-meta {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: #a33;
+  letter-spacing: 0.02em;
+}
+
+.a4-page-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.a4-page-body--midgard-vertical {
+  width: 100%;
+  align-items: stretch;
+}
+
+.a4-measures-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0;
+  width: max-content;
+}
+
+.a4-special-measure-host {
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+}
+
+/* midGard vertical reading: two equal columns, measures rotated 90° CW as units. */
+.a4-midgard-twin-columns {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.a4-midgard-reading-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* Fixed physical blank blocks for future upright title/composer (layout only). */
+.a4-title-space-block {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  height: 40mm;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.title-space-control {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  flex: 0 0 auto;
+}
+
+.title-space-label {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.title-space-select {
+  min-width: 3.25rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.a4-midgard-rotate-slot {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+/*
+ * Reserve footprint on the slot (width = pitch/cross, height = time).
+ * Inner keeps horizontal engraving size; rotate 90° CW as one unit.
+ * translateX(height) brings the rotated box into positive layout space;
+ * --midgard-pitch-align shifts absolute pitch onto the shared column X frame.
+ */
+.a4-midgard-rotate-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  transform: translateX(var(--midgard-cross-extent, 0px))
+    translateX(var(--midgard-pitch-align, 0px)) rotate(90deg);
+  line-height: 0;
+}
+
+.a4-midgard-rotate-inner .special-staff-measures,
+.a4-midgard-rotate-inner .special-staff-row {
+  margin: 0;
+  padding: 0;
+}
+
+.a4-page-column--traditional .sheet-row-segment,
+.a4-page-column--traditional .measures-row {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  header,
+  #library,
+  .a4-print-bar,
+  .app-chrome,
+  .workspace-inspector-stack,
+  .song-library,
+  #verification,
+  .phase-badge {
+    display: none !important;
+  }
+
+  .workspace {
+    margin: 0 !important;
+    gap: 0 !important;
+  }
+
+  .a4-dual-columns {
+    display: block !important;
+    gap: 0 !important;
+  }
+
+  /* Print one notation system at a time (chosen via data-print-notation). */
+  html[data-print-notation='midgard'] .a4-page-column--traditional,
+  html[data-print-notation='traditional'] .a4-page-column--midgard {
+    display: none !important;
+  }
+
+  .a4-page-column {
+    gap: 0 !important;
+  }
+
+  .a4-page {
+    border: none !important;
+    box-shadow: none !important;
+    page-break-after: always;
+    break-after: page;
+    margin: 0;
+  }
+
+  .a4-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .a4-page-meta {
+    color: #333 !important;
+  }
+}

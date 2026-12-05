@@ -44,6 +44,8 @@ export interface EasyScoreStaffState {
 /** Explicit signs survive key-aware generation, including cautionaries and microtones. */
 interface GracePitchSpec extends GraceNoteStruct {
   accidentals?: readonly { index: number; type: string; cautionary?: boolean }[];
+  /** Song-level id for ties/attachments; stripped before VexFlow GraceNote. */
+  id?: string;
 }
 
 interface GraceGroupSpec {
@@ -56,7 +58,8 @@ interface GraceGroupSpec {
 /** Construct and validate the host's complete grace group inside the composition transaction. */
 function buildGraceGroup(score: EasyScore, { side, notes, slur, beam }: GraceGroupSpec) {
   if (!['before', 'after'].includes(side) || !notes.length) invalid('Expected a nonempty before or after grace group.');
-  const children = notes.map(({ accidentals, ...spec }) => {
+  const children = notes.map(({ accidentals, id: _graceId, ...spec }) => {
+    void _graceId; // Song-level only; VexFlow GraceNote has no id field
     const child = score.make.graceNote(spec);
     for (const { index, type, cautionary } of accidentals ?? []) {
       const mark = score.make.accidental({ type });
