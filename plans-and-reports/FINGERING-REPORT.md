@@ -80,11 +80,20 @@ Both controls are presentation preferences. Switching either leaves the saved So
 
 | Mode | Heads | Digits | Preference key |
 |------|-------|--------|----------------|
-| **Numbers** | Uncolored black engraving | Visible | `midgard.fingeringDisplay` = `numbers` |
-| **New colors** | Opaque finger fills; black rims; gray stems/beams `#595959`; extended ledgers | Hidden | `new-colors` (**default** when unset) |
-| **Classic colors** | Same colored path; old/comparison palette | Hidden | `classic-colors` |
+| **Numbers** | Uncolored black engraving; hand-colored stems/beams/flags only | Visible | `midgard.fingeringDisplay` = `numbers` |
+| **New colors** | Opaque finger fills; black rims; hand-colored stems/beams/flags; extended ledgers | Hidden | `new-colors` (**default** when unset) |
+| **Classic colors** | Same colored path; old/comparison palette; same hand stem/beam/flag ink | Hidden | `classic-colors` |
 
 Legacy `midgard.coloredNoteheads` on/off migrates to New colors / Numbers.
+
+**Approved midGard hand colors** (stems, beams, and flags — all three display modes):
+
+| Hand | Name | Hex | Constant |
+|------|------|-----|----------|
+| Left | Fresh fern | `#318348` | `MIDGARD_STEM_BEAM_INK_LEFT` |
+| Right | Medium-light gray | `#858585` | `MIDGARD_STEM_BEAM_INK_RIGHT` |
+
+Traditional score stem/beam/flag ink is unchanged. Notehead palettes (New and Classic) are independent of these hand colors.
 
 **New colors palette** (both hands):
 
@@ -139,7 +148,8 @@ Works with all three display modes.
 - Numbers — digits visible; uncolored heads
 - Source switch does not wipe IDB fingerings; Original score on Étude reads white where `originalFinger` is absent
 - Reload restores saved display preference (including `classic-colors`)
-- Print media emulation: Classic fills and gray stems still present in SVG
+- Print media emulation: Classic fills and hand-colored stems still present in SVG
+- Hand stem/beam/flag SVG colors verified in **Numbers**, **New colors**, and **Classic colors**: left `#318348`, right `#858585`; traditional score and notehead palettes unchanged
 
 ### Automated
 

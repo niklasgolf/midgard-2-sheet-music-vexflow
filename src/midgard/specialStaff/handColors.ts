@@ -1,11 +1,13 @@
 /**
  * midGard Special Staff presentation colors (not Song data).
  *
- * Numbers display — black uncolored heads / stems; fingering digits visible.
+ * All midGard fingering display modes — stems / beams / flags use hand ink:
+ *   left  Fresh fern #318348; right Medium-light gray #858585.
+ * Numbers keeps black noteheads + visible digits; only stem/beam/flag ink is hand-colored.
  *
- * Colored modes (New colors / Classic colors) — quiet VexFlow-like engraving:
- * black rests/clefs/ledgers; dark-gray stems/beams/flags; color only in opaque
- * notehead centers (fingering). Palette is chosen at render time only.
+ * Colored modes (New colors / Classic colors) — quiet engraving:
+ * black rests/clefs/ledgers/rims; hand-colored stems/beams/flags; color only in
+ * opaque notehead centers (fingering). Palette is chosen at render time only.
  *
  * New colors (default) — redesigned palette:
  *   1 violet; 2 light blue; 3 green; 4 orange; 5 crimson; 0 pure white.
@@ -31,16 +33,26 @@ export const CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR = '#502568';
 export const SPECIAL_STAFF_LEFT_HAND_COLOR = '#2F6FED';
 export const SPECIAL_STAFF_RIGHT_HAND_COLOR = '#2E9B4F';
 
-/** Black musical foreground for Colored noteheads ON (rests, clefs, ledgers, rims). */
+/** Black musical foreground for rests, clefs, ledgers, rims, Numbers noteheads. */
 export const MIDGARD_MUSICAL_INK = '#000000';
 
+/** Left-hand stem / beam / flag ink (Fresh fern). */
+export const MIDGARD_STEM_BEAM_INK_LEFT = '#318348';
+/** Right-hand stem / beam / flag ink (Medium-light gray). */
+export const MIDGARD_STEM_BEAM_INK_RIGHT = '#858585';
+
 /**
- * Stem / beam / flag ink for Colored noteheads ON (not rests/clefs).
- * Chosen at A4 reading size for contrast on pastel staff bands without rivalling heads.
+ * @deprecated Prefer MIDGARD_STEM_BEAM_INK_LEFT / _RIGHT.
+ * Kept as the right-hand gray for older call sites.
  */
-export const MIDGARD_STEM_BEAM_INK = '#595959';
+export const MIDGARD_STEM_BEAM_INK = MIDGARD_STEM_BEAM_INK_RIGHT;
 
 export const SPECIAL_STAFF_INTRO_COLOR = '#000000';
+
+/** Stem / beam / flag ink for a midGard hand (all fingering display modes). */
+export function midgardStemBeamInk(hand: SpecialStaffHand): string {
+  return hand === 'left' ? MIDGARD_STEM_BEAM_INK_LEFT : MIDGARD_STEM_BEAM_INK_RIGHT;
+}
 
 /** New colors — fingering → opaque notehead-center fill (same palette both hands). */
 export const MIDGARD_FINGER_FILL: Readonly<Record<'1' | '2' | '3' | '4' | '5', string>> = {
@@ -96,19 +108,19 @@ export interface MidgardStemStyle {
 }
 
 /**
- * Colored-mode stem–beam–flag ink (dark gray) with half-note thickness cue.
+ * Stem–beam–flag ink by hand with half-note thickness cue (all display modes).
  * Ordinary width matches VexFlow Stem.WIDTH (1.5).
  */
 export const MIDGARD_STEM_COLORS: Readonly<Record<SpecialStaffHand, MidgardStemStyle>> = {
   left: {
-    ordinary: MIDGARD_STEM_BEAM_INK,
-    half: MIDGARD_STEM_BEAM_INK,
+    ordinary: MIDGARD_STEM_BEAM_INK_LEFT,
+    half: MIDGARD_STEM_BEAM_INK_LEFT,
     ordinaryWidth: 1.5,
     halfWidth: 3.35,
   },
   right: {
-    ordinary: MIDGARD_STEM_BEAM_INK,
-    half: MIDGARD_STEM_BEAM_INK,
+    ordinary: MIDGARD_STEM_BEAM_INK_RIGHT,
+    half: MIDGARD_STEM_BEAM_INK_RIGHT,
     ordinaryWidth: 1.5,
     halfWidth: 3.35,
   },
@@ -145,7 +157,13 @@ export function isMidgardHandInkFill(fill: string | null | undefined): boolean {
   if (!fill) return false;
   const f = fill.trim().toLowerCase();
   if (f === MIDGARD_MUSICAL_INK.toLowerCase() || f === '#000' || f === 'black') return true;
-  if (f === MIDGARD_STEM_BEAM_INK.toLowerCase()) return true;
+  if (
+    f === MIDGARD_STEM_BEAM_INK_LEFT.toLowerCase() ||
+    f === MIDGARD_STEM_BEAM_INK_RIGHT.toLowerCase() ||
+    f === '#595959' // pre–hand-stem gray
+  ) {
+    return true;
+  }
   if (
     f === CLASSIC_SPECIAL_STAFF_LEFT_HAND_COLOR.toLowerCase() ||
     f === CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR.toLowerCase()
