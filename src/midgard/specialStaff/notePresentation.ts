@@ -11,9 +11,14 @@ import {
   type StemmableNote,
 } from '../engine';
 import { Tables } from '../engine/tables';
-import type { NoteAttachment } from '../song/types';
-import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
+import {
+  buildFingeringDisplayLookup,
+  type FingeringSourceMode,
+} from '../song/fingering';
+import type { NoteAttachment, Song } from '../song/types';
 import { isMidgardOmittedHold } from './consolidateSameKeyHolds';
+import { isColoredFingeringDisplay } from './fingeringDisplayMode';
+import { getFingeringSourceMode } from './fingeringSourceMode';
 import {
   MIDGARD_MUSICAL_INK,
   MIDGARD_NOTEHEAD_INSET_RIM,
@@ -24,7 +29,6 @@ import {
   MIDGARD_UNDECIDED_FINGER_FILL,
   isMidgardHandInkFill,
   midgardFingerFill,
-  specialStaffHandColor,
   type SpecialStaffHand,
 } from './handColors';
 import { isFingeringLikeText } from './textPlacement';
@@ -34,8 +38,8 @@ export interface MidgardFingeringLookup {
   byNoteHead: Map<string, Map<number, string>>;
 }
 
-/** Build lookup from Song noteAttachments (fingering only; no invention). */
-export function buildMidgardFingeringLookup(
+/** Build lookup from legacy noteAttachments only (fingering digits 1–5). */
+export function buildMidgardFingeringLookupFromAttachments(
   attachments: readonly NoteAttachment[] | undefined
 ): MidgardFingeringLookup {
   const byNoteHead = new Map<string, Map<number, string>>();
@@ -48,12 +52,9 @@ export function buildMidgardFingeringLookup(
       heads = new Map();
       byNoteHead.set(att.noteId, heads);
     }
-    // headIndex omitted → resolved per note when applying (above→top, else 0).
     const idx = att.headIndex;
     if (idx === undefined) {
-      // Sentinel: apply as default for unresolved heads on this note.
       heads.set(-1, finger);
-      // Also record position hint via negative keys: -2 above, -3 below.
       if (att.position === 'above') heads.set(-2, finger);
       else heads.set(-3, finger);
     } else {
@@ -61,6 +62,45 @@ export function buildMidgardFingeringLookup(
     }
   }
   return { byNoteHead };
+}
+
+/**
+ * Preferred lookup: composition.fingerings via shared resolver + legacy single-digit fallback.
+ */
+export function buildMidgardFingeringLookup(
+  input?:
+    | readonly NoteAttachment[]
+    | Song
+    | { composition: import('../song/types').SerializableCompositionSpec }
+    | import('../song/types').SerializableCompositionSpec
+    | null,
+  source?: FingeringSourceMode
+): MidgardFingeringLookup {
+  const src = source ?? getFingeringSourceMode();
+  if (!input) return { byNoteHead: new Map() };
+  if (Array.isArray(input)) {
+    return buildMidgardFingeringLookupFromAttachments(input);
+  }
+  if (typeof input === 'object' && 'header' in input && 'music' in input) {
+    return { byNoteHead: buildFingeringDisplayLookup(input as Song, src) };
+  }
+  if (typeof input === 'object' && 'composition' in input) {
+    return {
+      byNoteHead: buildFingeringDisplayLookup(
+        (input as { composition: import('../song/types').SerializableCompositionSpec }).composition,
+        src
+      ),
+    };
+  }
+  if (typeof input === 'object' && 'staves' in input) {
+    return {
+      byNoteHead: buildFingeringDisplayLookup(
+        input as import('../song/types').SerializableCompositionSpec,
+        src
+      ),
+    };
+  }
+  return { byNoteHead: new Map() };
 }
 
 function normalizeNoteId(raw: string | undefined | null): string | undefined {
@@ -130,32 +170,10 @@ function isWholeDuration(duration: string): boolean {
 }
 
 /**
- * Classic G4 appearance: uniform green LH / purple RH ink on notes, stems,
- * beams, flags, dots, and rests. Original hollow half/whole heads; default stem width.
- */
-function colorHandNotesClassic(notes: StemmableNote[], hand: SpecialStaffHand): void {
-  const color = specialStaffHandColor(hand);
-  const style = { fillStyle: color, strokeStyle: color };
-  for (const note of notes) {
-    if (note instanceof GhostNote) continue;
-    if (isMidgardOmittedHold(note)) continue;
-    note.setStyle(style);
-    note.getBeam()?.setStyle(style);
-    if (isStaveNote(note)) {
-      for (const mod of note.getModifiers()) {
-        const cat = mod.getCategory();
-        if (cat === Category.Dot || cat === Category.Flag) {
-          mod.setStyle(style);
-        }
-      }
-    }
-  }
-}
-
-/**
  * Quiet colored-noteheads: black rests; gray stems/beams/flags; black dots;
  * opaque fingering fills only on pitched head centers; thicker gray half stems;
  * filled half/whole glyphs for opaque centers.
+ * Palette (New vs Classic) is selected inside midgardFingerFill at render time.
  */
 function colorHandNotesColored(
   notes: StemmableNote[],
@@ -229,18 +247,41 @@ function colorHandNotesColored(
 }
 
 /**
+ * Numbers display: black uncolored heads / stems; digits stay visible (no finger fills).
+ */
+function colorHandNotesNumbers(notes: StemmableNote[], _hand: SpecialStaffHand): void {
+  const ink = MIDGARD_MUSICAL_INK;
+  const style = { fillStyle: ink, strokeStyle: ink };
+  for (const note of notes) {
+    if (note instanceof GhostNote) continue;
+    if (isMidgardOmittedHold(note)) continue;
+    note.setStyle(style);
+    note.getBeam()?.setStyle(style);
+    if (isStaveNote(note)) {
+      for (const mod of note.getModifiers()) {
+        const cat = mod.getCategory();
+        if (cat === Category.Dot || cat === Category.Flag) {
+          mod.setStyle(style);
+        }
+      }
+    }
+  }
+}
+
+/**
  * Apply the active midGard notehead/stem presentation for this hand.
- * Fingering lookup is used in colored mode only; Song assignments are unchanged.
+ * Fingering lookup is used in both colored modes; palette is chosen at fill time.
+ * Song data is never written here.
  */
 export function colorHandNotes(
   notes: StemmableNote[],
   hand: SpecialStaffHand,
   lookup?: MidgardFingeringLookup
 ): void {
-  if (isColoredNoteheadsOn()) {
+  if (isColoredFingeringDisplay()) {
     colorHandNotesColored(notes, hand, lookup);
   } else {
-    colorHandNotesClassic(notes, hand);
+    colorHandNotesNumbers(notes, hand);
   }
 }
 
@@ -427,7 +468,7 @@ function polishMidgardStemBeamInk(svg: SVGSVGElement): void {
  * gray stems/beams/flags. Skips rests (solid black, no rim). Hides fingering digits.
  */
 export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
-  if (!isColoredNoteheadsOn()) return;
+  if (!isColoredFingeringDisplay()) return;
 
   for (const group of svg.querySelectorAll('g.vf-notehead')) {
     const staveNote = group.closest('g.vf-stavenote');

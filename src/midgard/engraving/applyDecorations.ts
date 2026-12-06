@@ -22,6 +22,7 @@ import {
   type StaveNote,
   type StemmableNote,
 } from '../engine';
+import { buildFingeringDisplayLookup } from '../song/fingering';
 import type {
   NoteAttachment,
   SerializableComposeSpan,
@@ -29,6 +30,7 @@ import type {
   SerializableContinuousSpan,
   SerializableInlineOssia,
 } from '../song/types';
+import { getFingeringSourceMode } from '../specialStaff/fingeringSourceMode';
 import { barFromNoteId, bothEndsPresent } from './noteIds';
 
 export interface MeasureDecorationContext {
@@ -61,9 +63,28 @@ function fingeringHeadIndex(note: Note, att: Extract<NoteAttachment, { kind: 'fi
 
 /**
  * Attach note-local modifiers before System.format / Factory.draw.
+ * Fingering digits prefer composition.fingerings via the shared resolver
+ * (Original score / My choices); legacy multi-digit noteAttachments remain.
  */
 export function applyPreFormatAttachments(ctx: MeasureDecorationContext): void {
   const { factory, noteById, composition, ordinaryMeasure } = ctx;
+  const display = buildFingeringDisplayLookup(composition, getFingeringSourceMode());
+  const appliedCanonical = new Set<string>();
+
+  for (const [noteId, heads] of display) {
+    if (barFromNoteId(noteId) !== ordinaryMeasure) continue;
+    const note = noteById.get(noteId);
+    if (!note || !isStaveNote(note)) continue;
+    for (const [headIndex, finger] of heads) {
+      const position =
+        noteId.startsWith('l') || (note.getStemDirection?.() ?? 0) < 0 ? 'below' : 'above';
+      const fingering = factory
+        .Fingering({ number: finger, position })
+        .setFont('Times New Roman', 10, 'bold');
+      note.addModifier(fingering, headIndex);
+      appliedCanonical.add(`${noteId}#${headIndex}`);
+    }
+  }
 
   for (const att of composition.noteAttachments ?? []) {
     if (!attachmentForMeasure(att, ordinaryMeasure)) continue;
@@ -81,10 +102,13 @@ export function applyPreFormatAttachments(ctx: MeasureDecorationContext): void {
         note.addModifier(factory.Tremolo(att.strokes), att.headIndex ?? 0);
         break;
       case 'fingering': {
+        const head = fingeringHeadIndex(note, att);
+        if (appliedCanonical.has(`${att.noteId}#${head}`)) break;
+        // Legacy multi-digit / unmigrated glyphs only.
         const fingering = factory
           .Fingering({ number: att.finger, position: att.position })
           .setFont('Times New Roman', 10, 'bold');
-        note.addModifier(fingering, fingeringHeadIndex(note, att));
+        note.addModifier(fingering, head);
         break;
       }
       case 'articulation':

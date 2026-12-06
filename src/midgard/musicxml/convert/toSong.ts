@@ -7,6 +7,7 @@
 
 import type {
   GraceGroupSpec,
+  HeadFingering,
   Measure0Policy,
   SerializableCompositionSpec,
   SerializableContinuousSpan,
@@ -124,6 +125,9 @@ interface BuiltNoteRef {
   tieStop: boolean;
   /** EasyScore event index within the voice (chord = one event). */
   eventIndex: number;
+  /** MusicXML fingering digit 1–5 when present and supported. */
+  fingering: number | null;
+  fingeringUnsupported: boolean;
 }
 
 function slugify(text: string): string {
@@ -508,6 +512,8 @@ function graceGroupFromEvents(
         tieStart: member.tieStart,
         tieStop: member.tieStop,
         eventIndex: graceEventIndex,
+        fingering: member.fingering,
+        fingeringUnsupported: member.fingeringUnsupported,
       });
     });
     notes.push({
@@ -632,6 +638,8 @@ function buildMeasureForStaff(
       tieStart: false,
       tieStop: false,
       eventIndex: 0,
+      fingering: null,
+      fingeringUnsupported: false,
     });
     return {
       clef: state.clef,
@@ -754,6 +762,8 @@ function buildMeasureForStaff(
           tieStart: false,
           tieStop: false,
           eventIndex,
+          fingering: null,
+          fingeringUnsupported: false,
         });
       } else {
         g.members.forEach((member, chordMemberIndex) => {
@@ -768,7 +778,20 @@ function buildMeasureForStaff(
             tieStart: member.tieStart,
             tieStop: member.tieStop,
             eventIndex,
+            fingering: member.fingering,
+            fingeringUnsupported: member.fingeringUnsupported,
           });
+          if (member.fingeringUnsupported) {
+            diagnostics.push({
+              code: 'source-unsupported',
+              message: `Fingering on ${noteId} head ${chordMemberIndex} is alternate/substitution/ambiguous and was not stored as originalFinger`,
+              measureNumber: measure.number,
+              staff,
+              voice: voiceId,
+              noteId,
+              chordMemberIndex,
+            });
+          }
         });
       }
 
@@ -1126,6 +1149,20 @@ export function convertMusicXmlScoreToSong(
   const measureRows = packMeasureRows(maxOrdinary, selectedCount > 8 ? 6 : maxOrdinary + 1);
   const pageLayout = options.pageLayout ?? (selectedCount > 8 ? 'a4-portrait' : 'rows');
 
+  // MusicXML fingering digits → composition.fingerings[].originalFinger (provenance musicxml).
+  // Heads with no source fingering are omitted (resolver treats missing original as 0).
+  const fingerings: HeadFingering[] = [];
+  for (const ref of noteRefs) {
+    if (!ref.pitch) continue;
+    if (ref.fingering == null || ref.fingering < 1 || ref.fingering > 5) continue;
+    fingerings.push({
+      noteId: ref.noteId,
+      headIndex: ref.chordMemberIndex,
+      originalFinger: ref.fingering as 1 | 2 | 3 | 4 | 5,
+      originalProvenance: 'musicxml',
+    });
+  }
+
   const composition: SerializableCompositionSpec = {
     accidentals: 'literal',
     staves,
@@ -1135,6 +1172,7 @@ export function convertMusicXmlScoreToSong(
       ...(continuousSpans.length ? { spans: continuousSpans } : {}),
     },
     system: { spaceBetweenStaves: 12 },
+    ...(fingerings.length ? { fingerings } : {}),
   };
 
   const song: Song = {

@@ -321,6 +321,20 @@ export type NoteAttachment =
       italic?: boolean;
     };
 
+/**
+ * Sparse per-head fingering in the saved Song (IndexedDB).
+ * originalFinger omit/missing → 0; userFinger omit → unset (not the same as 0).
+ * @see ./fingering.ts for resolve / write helpers.
+ */
+export interface HeadFingering {
+  noteId: string;
+  headIndex: number;
+  originalFinger?: 0 | 1 | 2 | 3 | 4 | 5;
+  userFinger?: 0 | 1 | 2 | 3 | 4 | 5;
+  /** musicxml | legacy-seed | none — never invent MusicXML when unknown. */
+  originalProvenance?: 'musicxml' | 'legacy-seed' | 'none';
+}
+
 export interface SerializableCompositionSpec {
   staves: readonly SerializableStaveSpec[];
   continuous?: SerializableContinuousOptions;
@@ -331,6 +345,11 @@ export interface SerializableCompositionSpec {
   signatures?: 'changes' | 'every-measure';
   crossMeasureSpans?: 'reject' | 'manual';
   noteAttachments?: readonly NoteAttachment[];
+  /**
+   * Canonical fingering store (original + user). Sparse.
+   * Legacy noteAttachments kind:'fingering' may still exist for multi-digit glyphs.
+   */
+  fingerings?: readonly HeadFingering[];
   sheet?: Record<string, unknown>;
   system?: Record<string, unknown>;
 }
@@ -354,5 +373,8 @@ export interface Song {
   music: SongMusic;
 }
 
-/** v2: required `header.measureRows` (database-driven row layout). */
-export const SONG_SCHEMA_VERSION = 2;
+/**
+ * v2: required `header.measureRows`.
+ * v3: optional composition.fingerings[] (original + user); legacy attachments migrated.
+ */
+export const SONG_SCHEMA_VERSION = 3;

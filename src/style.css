@@ -415,6 +415,41 @@ header p {
   cursor: pointer;
 }
 
+.fingering-display-control,
+.fingering-source-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.fingering-display-label,
+.fingering-source-label {
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.fingering-display-select,
+.fingering-source-select {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.fingering-display-select:focus-visible,
+.fingering-source-select:focus-visible {
+  outline: 2px solid #80B5E8;
+  outline-offset: 2px;
+}
+
 .maximized-staff-toggle {
   margin-left: auto;
 }

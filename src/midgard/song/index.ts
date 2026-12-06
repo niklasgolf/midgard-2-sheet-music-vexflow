@@ -3,6 +3,7 @@ export * from './serialize';
 export * from './validate';
 export * from './measureRows';
 export * from './migrateSong';
+export * from './fingering';
 export * from './repository';
 export * from './memoryRepository';
 export * from './indexedDbRepository';

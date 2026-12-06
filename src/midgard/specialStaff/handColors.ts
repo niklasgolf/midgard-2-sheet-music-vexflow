@@ -1,24 +1,27 @@
 /**
  * midGard Special Staff presentation colors (not Song data).
  *
- * Classic mode (Colored noteheads OFF) — G4 checkpoint:
- *   left green #185C37, right purple #502568; uniform note/stem ink.
+ * Numbers display — black uncolored heads / stems; fingering digits visible.
  *
- * Colored mode (ON) — quiet VexFlow-like engraving: black rests/clefs/ledgers;
- * dark-gray stems/beams/flags; color only in opaque notehead centers (fingering).
- *   Fingering palette aligned to reference/old-sheet-music-11.jpg (old→new):
- *     old dark gray → 1 violet; old white → 2 light blue;
- *     old blue → 3 green; old yellow → 4 orange; old red → 5 crimson.
- *   New white (#FFFFFF) means undecided (pen at the piano) — not old finger 2.
+ * Colored modes (New colors / Classic colors) — quiet VexFlow-like engraving:
+ * black rests/clefs/ledgers; dark-gray stems/beams/flags; color only in opaque
+ * notehead centers (fingering). Palette is chosen at render time only.
+ *
+ * New colors (default) — redesigned palette:
+ *   1 violet; 2 light blue; 3 green; 4 orange; 5 crimson; 0 pure white.
+ *
+ * Classic colors — Brightest 2–5 + silver-gray thumb (both hands):
+ *   1 silver gray; 2 pure white; 3 bright blue; 4 bright saffron; 5 scarlet; 0 white.
+ *   0 and 2 look the same on screen; Song values stay distinct.
  */
 
-import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
+import { getFingeringDisplayMode, isColoredFingeringDisplay } from './fingeringDisplayMode';
 
 export type SpecialStaffHand = 'left' | 'right';
 
-/** Classic G4 left-hand ink (green). */
+/** Classic G4 left-hand ink (green) — reserved for the unused green/purple path. */
 export const CLASSIC_SPECIAL_STAFF_LEFT_HAND_COLOR = '#185C37';
-/** Classic G4 right-hand ink (purple). */
+/** Classic G4 right-hand ink (purple) — reserved for the unused green/purple path. */
 export const CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR = '#502568';
 
 /**
@@ -39,13 +42,25 @@ export const MIDGARD_STEM_BEAM_INK = '#595959';
 
 export const SPECIAL_STAFF_INTRO_COLOR = '#000000';
 
-/** Fingering → opaque notehead-center fill (same palette both hands; colored mode). */
+/** New colors — fingering → opaque notehead-center fill (same palette both hands). */
 export const MIDGARD_FINGER_FILL: Readonly<Record<'1' | '2' | '3' | '4' | '5', string>> = {
-  '1': '#8A2BE2', // thumb — violet (old photo dark gray)
-  '2': '#B6DDFE', // index — light blue (old photo white)
-  '3': '#36C236', // middle — green (old photo blue)
-  '4': '#FFA51F', // ring — orange (old photo yellow)
-  '5': '#DC143C', // little — crimson (old photo red)
+  '1': '#8A2BE2', // thumb — violet (old photo dark gray → redesigned)
+  '2': '#B6DDFE', // index — light blue (old photo white → redesigned)
+  '3': '#36C236', // middle — green (old photo blue → redesigned)
+  '4': '#FFA51F', // ring — orange (old photo yellow → redesigned)
+  '5': '#DC143C', // little — crimson (old photo red → redesigned)
+};
+
+/**
+ * Classic colors — old printed-score finger fills (same both hands).
+ * Sampled from reference/old-sheet-music-11.jpg; finger 2 forced to pure white.
+ */
+export const CLASSIC_MIDGARD_FINGER_FILL: Readonly<Record<'1' | '2' | '3' | '4' | '5', string>> = {
+  '1': '#757B83', // thumb — silver gray
+  '2': '#FFFFFF', // index — pure white (accepted same look as undecided)
+  '3': '#009FE3', // middle — brightest blue
+  '4': '#FFB800', // ring — brightest saffron
+  '5': '#EF3B36', // little — brightest scarlet
 };
 
 /** Undecided / absent fingering — opaque white for pen at the piano. */
@@ -101,7 +116,7 @@ export const MIDGARD_STEM_COLORS: Readonly<Record<SpecialStaffHand, MidgardStemS
 
 /** Active hand/musical ink for rests / uniform classic coloring. */
 export function specialStaffHandColor(hand: SpecialStaffHand): string {
-  if (isColoredNoteheadsOn()) {
+  if (isColoredFingeringDisplay()) {
     return MIDGARD_MUSICAL_INK;
   }
   return hand === 'left'
@@ -109,11 +124,18 @@ export function specialStaffHandColor(hand: SpecialStaffHand): string {
     : CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR;
 }
 
+/** Active finger-fill palette for the current display mode (render-time only). */
+export function activeFingerFillPalette(): Readonly<Record<'1' | '2' | '3' | '4' | '5', string>> {
+  return getFingeringDisplayMode() === 'classic-colors'
+    ? CLASSIC_MIDGARD_FINGER_FILL
+    : MIDGARD_FINGER_FILL;
+}
+
 /** Map a Song fingering digit to a fill; anything else → white (no guessing). */
 export function midgardFingerFill(finger: string | null | undefined): string {
   const key = String(finger ?? '').trim();
   if (key === '1' || key === '2' || key === '3' || key === '4' || key === '5') {
-    return MIDGARD_FINGER_FILL[key];
+    return activeFingerFillPalette()[key];
   }
   return MIDGARD_UNDECIDED_FINGER_FILL;
 }

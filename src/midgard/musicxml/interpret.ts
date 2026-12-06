@@ -77,6 +77,48 @@ function readTimeModification(
   return { actualNotes, normalNotes };
 }
 
+/**
+ * Read a single unambiguous MusicXML fingering digit (1–5).
+ * Alternates, substitutions, pluck, and multi-value markings are unsupported.
+ */
+function readFingering(noteEl: XmlElementLike, unsupported: string[]): {
+  fingering: number | null;
+  fingeringUnsupported: boolean;
+} {
+  const notations = noteEl.elementsNamed('notations');
+  const fingers: XmlElementLike[] = [];
+  for (const n of notations) {
+    for (const tech of n.elementsNamed('technical')) {
+      for (const f of tech.elementsNamed('fingering')) {
+        fingers.push(f);
+      }
+      for (const child of tech.elements()) {
+        const name = child.localName.toLowerCase();
+        if (name === 'fingering') continue;
+        if (name === 'pluck' || name === 'fingernails' || name === 'thumb-position') {
+          pushUnique(unsupported, `notations/technical/${name}`);
+        }
+      }
+    }
+  }
+  if (fingers.length === 0) return { fingering: null, fingeringUnsupported: false };
+  if (fingers.length > 1) {
+    pushUnique(unsupported, 'notations/technical/fingering-multiple');
+    return { fingering: null, fingeringUnsupported: true };
+  }
+  const el = fingers[0]!;
+  if (el.getAttribute('substitution') === 'yes' || el.getAttribute('alternate') === 'yes') {
+    pushUnique(unsupported, 'notations/technical/fingering-alternate-or-substitution');
+    return { fingering: null, fingeringUnsupported: true };
+  }
+  const raw = textOf(el).trim();
+  if (!/^[1-5]$/.test(raw)) {
+    pushUnique(unsupported, 'notations/technical/fingering-non-digit');
+    return { fingering: null, fingeringUnsupported: true };
+  }
+  return { fingering: Number(raw), fingeringUnsupported: false };
+}
+
 function readAttributes(
   attrEl: XmlElementLike,
   at: Rational,
@@ -180,6 +222,7 @@ function interpretNote(
     for (const n of notations) {
       for (const child of n.elements()) {
         const name = child.localName.toLowerCase();
+        if (name === 'technical') continue; // fingering handled below
         if (name === 'tied' || name === 'tuplet' || name === 'slur' || name === 'articulations') {
           pushUnique(unsupported, `notations/${name}`);
         } else {
@@ -188,6 +231,10 @@ function interpretNote(
       }
     }
   }
+
+  const { fingering, fingeringUnsupported } = isRest
+    ? { fingering: null, fingeringUnsupported: false }
+    : readFingering(noteEl, unsupported);
 
   const pitch = isRest ? null : parsePitch(noteEl);
   if (!isRest && !pitch && !noteEl.element('unpitched')) {
@@ -215,6 +262,8 @@ function interpretNote(
     tieStop,
     timeModification,
     stem,
+    fingering,
+    fingeringUnsupported,
   };
 
   // Cursor rules (OSMD InstrumentReader):

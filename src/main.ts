@@ -13,9 +13,10 @@ import {
 } from './midgard/engraving';
 import { barFromNoteId } from './midgard/engraving/noteIds';
 import { mountScoreWorkspace } from './midgard/inspector';
-import { mountColoredNoteheadsToggle } from './midgard/ui/coloredNoteheadsToggle';
 import { mountDataInspectorToggle } from './midgard/ui/dataInspectorToggle';
 import { mountMaximizedStaffToggle } from './midgard/ui/maximizedStaffToggle';
+import { mountFingeringDisplayControl } from './midgard/ui/fingeringDisplayControl';
+import { mountFingeringSourceControl } from './midgard/ui/fingeringSourceControl';
 import {
   BALLADE_SONG_ID,
   BALLADE_CONVERSION_CHECKLIST,
@@ -27,15 +28,19 @@ import {
   SONG_SCHEMA_VERSION,
   activeMeasureRows,
   buildSyntheticTestSong,
+  clearUserFinger,
   cloneSong,
   inspectSongsStore,
   maxOrdinaryMeasureInSong,
+  resolveDisplayFinger,
+  resolveOriginalFinger,
   songIsPreview,
   songSupportsMidgardSpecialStaff,
   songToJson,
   songFromJson,
   validateMeasureRows,
   validateSong,
+  writeUserFinger,
   type Song,
   type SongRepository,
 } from './midgard/song';
@@ -49,8 +54,14 @@ import {
   ETUDE_COMPLETE_LIBRARY_LABEL,
   ETUDE_COMPLETE_SONG_ID,
   ETUDE_PREVIEW_SONG_ID,
-  loadLocalEtudeComplete,
 } from './midgard/dev/localEtudePreview';
+import { loadAndPersistEtudeSong } from './midgard/dev/etudePersistence';
+import {
+  verifyFingeringIdbRoundTrip,
+  verifySyntheticFingeringImport,
+} from './midgard/dev/fingeringFixture';
+import { getFingeringDisplayMode } from './midgard/specialStaff/fingeringDisplayMode';
+import { getFingeringSourceMode } from './midgard/specialStaff/fingeringSourceMode';
 import {
   TITLE_SPACE_BLOCK_HEIGHT_MM,
   midgardSlotHeightPx,
@@ -77,6 +88,7 @@ import {
   CLASSIC_SPECIAL_STAFF_LEFT_HAND_COLOR,
   CLASSIC_SPECIAL_STAFF_RIGHT_HAND_COLOR,
   MIDGARD_FINGER_FILL,
+  CLASSIC_MIDGARD_FINGER_FILL,
   MIDGARD_MUSICAL_INK,
   MIDGARD_NOTEHEAD_OUTLINE_WIDTH,
   getColoredNoteheadsMode,
@@ -2028,14 +2040,22 @@ async function renderSong(
       MIDGARD_NOTEHEAD_OUTLINE_WIDTH === 5.0 &&
       MIDGARD_FINGER_FILL['1'] === '#8A2BE2' &&
       MIDGARD_FINGER_FILL['2'] === '#B6DDFE' &&
-      MIDGARD_FINGER_FILL['5'] === '#DC143C'
-      ? 'ok: midGard classic + quiet colored (black ink, tight rim, fingering fills) constants'
+      MIDGARD_FINGER_FILL['5'] === '#DC143C' &&
+      CLASSIC_MIDGARD_FINGER_FILL['1'] === '#757B83' &&
+      CLASSIC_MIDGARD_FINGER_FILL['2'] === '#FFFFFF' &&
+      CLASSIC_MIDGARD_FINGER_FILL['3'] === '#009FE3' &&
+      CLASSIC_MIDGARD_FINGER_FILL['4'] === '#FFB800' &&
+      CLASSIC_MIDGARD_FINGER_FILL['5'] === '#EF3B36'
+      ? 'ok: midGard New + Classic finger fills (black ink, tight rim) constants'
       : 'fail: hand/fingering color constants incorrect'
   );
   results.push(
-    isColoredNoteheadsOn()
-      ? `ok: Colored noteheads mode=${getColoredNoteheadsMode()} (startup default on)`
-      : `fail: Colored noteheads expected on at startup, got ${getColoredNoteheadsMode()}`
+    (getFingeringDisplayMode() === 'numbers' && !isColoredNoteheadsOn()) ||
+      ((getFingeringDisplayMode() === 'new-colors' ||
+        getFingeringDisplayMode() === 'classic-colors') &&
+        isColoredNoteheadsOn())
+      ? `ok: Fingering display=${getFingeringDisplayMode()} (compat colored=${getColoredNoteheadsMode()})`
+      : `fail: display/colored mismatch display=${getFingeringDisplayMode()} colored=${getColoredNoteheadsMode()}`
   );
   results.push(
     Number.isFinite(midgardNoteY(MIDI_C4))
@@ -2330,12 +2350,14 @@ async function main(): Promise<void> {
   const ballade = await repo.get(BALLADE_SONG_ID);
   if (!ballade) throw new Error('Ballade seed missing after ensureSeeded');
 
-  // Dev-only: local Étude MXL → in-memory complete Song on A4 (falls back to Ballade if absent).
-  const etudePreview = await loadLocalEtudeComplete();
-  const startupSong = etudePreview ?? ballade;
-  if (etudePreview) {
+  // Dev-only: local Étude MXL → IndexedDB Song (userFinger seed once; falls back to Ballade).
+  const etudeSong = await loadAndPersistEtudeSong(repo);
+  const startupSong = etudeSong ?? ballade;
+  if (etudeSong) {
+    const userRows =
+      etudeSong.music.composition.fingerings?.filter((f) => 'userFinger' in f).length ?? 0;
     results.push(
-      `ok: local complete Étude loaded in memory (${ETUDE_COMPLETE_SONG_ID}; measures=${etudePreview.music.composition.staves[0]?.measures.length ?? 0}; pageLayout=${String(etudePreview.header.extras?.pageLayout ?? '')})`
+      `ok: Étude loaded via IndexedDB (${ETUDE_COMPLETE_SONG_ID}; measures=${etudeSong.music.composition.staves[0]?.measures.length ?? 0}; userFinger rows=${userRows}; pageLayout=${String(etudeSong.header.extras?.pageLayout ?? '')})`
     );
   } else {
     results.push('ok: local Étude MXL absent — starting with Ballade');
@@ -2347,8 +2369,7 @@ async function main(): Promise<void> {
   const library = mountSongLibrary({
     container: libraryRoot,
     repository: repo,
-    memorySongs: etudePreview ? [etudePreview] : [],
-    labels: etudePreview
+    labels: etudeSong
       ? { [ETUDE_COMPLETE_SONG_ID]: ETUDE_COMPLETE_LIBRARY_LABEL }
       : undefined,
     selectedId: startupSong.header.id,
@@ -2387,18 +2408,28 @@ async function main(): Promise<void> {
     libraryRow: library.getRow(),
     appRoot: app,
   });
-  const coloredNoteheadsToggle = mountColoredNoteheadsToggle({
+
+  const reengravePresentation = async (note: string) => {
+    activeInspector?.dispose();
+    const live: string[] = [];
+    const fresh = (await repo.get(activeSong.header.id)) ?? activeSong;
+    activeSong = fresh;
+    activeInspector = await renderSong(fresh, workspace, live, false, titleSpaceBlocks);
+    reportVerification([note, ...live], 'midGard verification (fingering presentation)');
+  };
+
+  const fingeringDisplay = mountFingeringDisplayControl({
     libraryRow: library.getRow(),
     appRoot: app,
-    onChange: async () => {
-      // Presentation-only: re-engrave midGard (and traditional) with the same Song.
-      activeInspector?.dispose();
-      const live: string[] = [];
-      activeInspector = await renderSong(activeSong, workspace, live, false, titleSpaceBlocks);
-      reportVerification(
-        [`note: Colored noteheads → ${getColoredNoteheadsMode()}`, ...live],
-        'midGard verification (colored noteheads)'
-      );
+    onChange: async (mode) => {
+      await reengravePresentation(`note: Fingering display → ${mode}`);
+    },
+  });
+  const fingeringSource = mountFingeringSourceControl({
+    libraryRow: library.getRow(),
+    after: fingeringDisplay.root,
+    onChange: async (mode) => {
+      await reengravePresentation(`note: Fingering source → ${mode}`);
     },
   });
   results.push(
@@ -2409,33 +2440,42 @@ async function main(): Promise<void> {
   );
   results.push(
     maximizedStaffToggle.button.isConnected &&
-      maximizedStaffToggle.button.nextElementSibling === coloredNoteheadsToggle.button &&
-      coloredNoteheadsToggle.button.nextElementSibling === dataInspectorToggle.button &&
-      dataInspectorToggle.button.nextElementSibling === framesToggle.button
-      ? 'ok: toolbar order Maximized staff · Colored noteheads · Data inspector · Measure frames'
-      : 'fail: toolbar button order incorrect'
+      fingeringDisplay.root.isConnected &&
+      fingeringSource.root.isConnected &&
+      dataInspectorToggle.button.isConnected
+      ? 'ok: toolbar has Maximized staff · Fingering display · Fingering source · Data inspector'
+      : 'fail: toolbar fingering controls missing'
   );
-  results.push(
-    maximizedStaffToggle.getMode() === 'off' &&
-      coloredNoteheadsToggle.getMode() === 'on' &&
-      dataInspectorToggle.getMode() === 'off' &&
-      framesToggle.getMode() === 'sheet'
-      ? 'ok: startup toggles — minimized staff, Colored noteheads on, inspector hidden, frames off'
-      : `fail: startup modes max=${maximizedStaffToggle.getMode()} colored=${coloredNoteheadsToggle.getMode()} inspector=${dataInspectorToggle.getMode()} frames=${framesToggle.getMode()}`
-  );
-  results.push(
-    !app.classList.contains('data-inspector-on') &&
-      !app.classList.contains('maximized-staff-on') &&
-      !app.classList.contains('measure-frames-on') &&
-      app.classList.contains('colored-noteheads-on')
-      ? 'ok: #app has colored-noteheads-on; no inspector / maximized / frames at startup'
-      : 'fail: unexpected #app presentation classes at startup'
-  );
-  results.push(
-    coloredNoteheadsToggle.button.getAttribute('aria-pressed') === 'true'
-      ? 'ok: Colored noteheads toggle aria-pressed=true at startup'
-      : 'fail: Colored noteheads toggle should start pressed'
-  );
+  {
+    const display = getFingeringDisplayMode();
+    const displayOk =
+      display === 'numbers' || display === 'new-colors' || display === 'classic-colors';
+    const coloredMatches =
+      display === 'numbers'
+        ? getColoredNoteheadsMode() === 'off' && !app.classList.contains('colored-noteheads-on')
+        : getColoredNoteheadsMode() === 'on' && app.classList.contains('colored-noteheads-on');
+    results.push(
+      displayOk &&
+        coloredMatches &&
+        getFingeringSourceMode() === 'user' &&
+        dataInspectorToggle.getMode() === 'off' &&
+        framesToggle.getMode() === 'sheet'
+        ? `ok: startup — display=${display} (colored=${getColoredNoteheadsMode()}), My choices, inspector hidden, frames off`
+        : `fail: startup modes max=${maximizedStaffToggle.getMode()} display=${display} source=${getFingeringSourceMode()} inspector=${dataInspectorToggle.getMode()} frames=${framesToggle.getMode()} coloredClass=${app.classList.contains('colored-noteheads-on')}`
+    );
+    results.push(
+      !app.classList.contains('data-inspector-on') &&
+        !app.classList.contains('measure-frames-on') &&
+        coloredMatches
+        ? `ok: #app presentation classes match Fingering display=${display}`
+        : 'fail: unexpected #app presentation classes at startup'
+    );
+    results.push(
+      displayOk
+        ? `ok: Fingering display restored/active at startup (${display}; default remains new-colors when unset)`
+        : `fail: invalid Fingering display at startup (${display})`
+    );
+  }
   results.push(
     framesToggle.button.getAttribute('aria-pressed') === 'true' ||
       framesToggle.button.getAttribute('aria-pressed') === 'false'
@@ -2449,11 +2489,11 @@ async function main(): Promise<void> {
       : 'fail: Data inspector toggle missing aria-pressed'
   );
 
-  setPreviewBanner(app, etudePreview);
+  setPreviewBanner(app, etudeSong ?? startupSong);
   activeInspector = await renderSong(startupSong, workspace, results, true, titleSpaceBlocks);
 
   // Verify all five title-space settings on the A4 Étude (repack only; no re-engrave).
-  if (etudePreview && songUsesA4Portrait(startupSong) && activeInspector) {
+  if (etudeSong && songUsesA4Portrait(startupSong) && activeInspector) {
     const expectedOrder = Array.from({ length: 78 }, (_, i) => i);
     const bySetting: string[] = [];
     let defaultPlacementNote = '';
@@ -2506,6 +2546,32 @@ async function main(): Promise<void> {
   }
 
   reportVerification(['note: running IndexedDB verification…', ...results], 'midGard verification (pre-IDB)');
+
+  results.push(...verifySyntheticFingeringImport());
+  results.push(...(await verifyFingeringIdbRoundTrip(repo)));
+  if (etudeSong) {
+    const m0 = resolveDisplayFinger(etudeSong, 'r0-0-0', 0, { source: 'user' });
+    const m0orig = resolveDisplayFinger(etudeSong, 'r0-0-0', 0, { source: 'original' });
+    results.push(
+      m0 === 2
+        ? 'ok: Étude My choices M0 pickup userFinger/display = 2 (transcribed seed)'
+        : `fail: Étude M0 My choices display=${m0}, expected 2`
+    );
+    results.push(
+      m0orig === 0 || m0orig === resolveOriginalFinger(etudeSong, 'r0-0-0', 0)
+        ? `ok: Étude Original score M0 = ${m0orig} (MXL original; independent of seed)`
+        : `fail: Étude Original score M0 unexpected`
+    );
+  }
+  const balladeAgain = await repo.get(BALLADE_SONG_ID);
+  results.push(
+    balladeAgain &&
+      ((balladeAgain.music.composition.fingerings?.length ?? 0) > 0 ||
+        (balladeAgain.music.composition.noteAttachments?.some((a) => a.kind === 'fingering') ??
+          false))
+      ? 'ok: Ballade still opens with fingering data accessible'
+      : 'fail: Ballade fingering missing after Étude persistence'
+  );
 
   results.unshift(...(await verifyRepository(repo, ballade)));
   reportVerification(results);

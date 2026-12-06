@@ -1,24 +1,29 @@
 /**
- * midGard notehead appearance mode (presentation only — not Song data).
- * ON  = quiet black engraving + fingering-colored opaque head centers (default).
- * OFF = classic G4 hand-ink engraving (green LH / purple RH, hollow half/whole).
+ * Compatibility shim — “Colored noteheads ON” ≡ either fingering-colored display
+ * (New colors or Classic colors). Prefer fingeringDisplayMode for new code.
  */
 
+import {
+  getFingeringDisplayMode,
+  isColoredFingeringDisplay,
+  setFingeringDisplayMode,
+  type FingeringDisplayMode,
+} from './fingeringDisplayMode';
+
+/** @deprecated Use FingeringDisplayMode — 'on' ≡ colored display; 'off' ≡ numbers. */
 export type ColoredNoteheadsMode = 'on' | 'off';
 
-/** Default ON so the current fingering-color design remains visible on startup. */
-const DEFAULT_MODE: ColoredNoteheadsMode = 'on';
-
-let currentMode: ColoredNoteheadsMode = DEFAULT_MODE;
-
 export function getColoredNoteheadsMode(): ColoredNoteheadsMode {
-  return currentMode;
+  return isColoredFingeringDisplay() ? 'on' : 'off';
 }
 
 export function setColoredNoteheadsMode(mode: ColoredNoteheadsMode): void {
-  currentMode = mode === 'off' ? 'off' : 'on';
+  // Legacy toggle only knew on/off; map on → new-colors (the default colored palette).
+  setFingeringDisplayMode(mode === 'on' ? 'new-colors' : 'numbers');
 }
 
 export function isColoredNoteheadsOn(): boolean {
-  return currentMode === 'on';
+  return isColoredFingeringDisplay();
 }
+
+export type { FingeringDisplayMode };

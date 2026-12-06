@@ -387,7 +387,7 @@ export function engraveMidgardMeasure0(
     lhBuilt.flatMap((b) => b.notes),
     layout
   );
-  const fingeringLookup = buildMidgardFingeringLookup(options.composition?.noteAttachments);
+  const fingeringLookup = buildMidgardFingeringLookup(options.composition);
   const applyPresentation = () => {
     for (const b of rhBuilt) colorHandNotes(b.notes, 'right', fingeringLookup);
     for (const b of lhBuilt) colorHandNotes(b.notes, 'left', fingeringLookup);

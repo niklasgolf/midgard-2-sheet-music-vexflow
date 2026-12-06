@@ -3,6 +3,7 @@
  * Preserves music and user-edited catalogue fields.
  */
 
+import { migrateLegacyFingeringAttachments } from './fingering';
 import { cloneSong } from './serialize';
 import { BALLADE_MEASURE_ROWS, BALLADE_SONG_ID } from './seed/balladeOp47';
 import type { SerializableVoiceSpec, Song } from './types';
@@ -188,6 +189,26 @@ export function migrateSongDocument(song: Song): Song {
 
   const gracePatch = patchBalladeMeasure22GraceChord(working);
   if (gracePatch) working = gracePatch;
+
+  // v3: lift single-digit legacy noteAttachments into composition.fingerings[].
+  // Multi-digit / ambiguous strings stay on noteAttachments (listed in extras).
+  if (working.header.schemaVersion < SONG_SCHEMA_VERSION || !working.header.extras?.fingeringLegacyMigrated) {
+    const { song: lifted, skippedAmbiguous } = migrateLegacyFingeringAttachments(working);
+    if (
+      lifted !== working ||
+      working.header.schemaVersion < SONG_SCHEMA_VERSION ||
+      !working.header.extras?.fingeringLegacyMigrated
+    ) {
+      const next = lifted === working ? cloneSong(working) : lifted;
+      next.header.schemaVersion = Math.max(next.header.schemaVersion, SONG_SCHEMA_VERSION);
+      next.header.extras = {
+        ...(next.header.extras ?? {}),
+        fingeringLegacyMigrated: true,
+        ...(skippedAmbiguous.length ? { fingeringLegacyAmbiguous: skippedAmbiguous } : {}),
+      };
+      working = next;
+    }
+  }
 
   return working;
 }

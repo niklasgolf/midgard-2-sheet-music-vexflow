@@ -64,6 +64,13 @@ export interface MusicXmlNoteEventIR {
   tieStop: boolean;
   timeModification: MusicXmlTimeModificationIR | null;
   stem: string | null;
+  /**
+   * MusicXML `<notations><technical><fingering>` digit 1–5 when unambiguously
+   * expressible. Null when absent or unsupported (alternates / substitutions).
+   */
+  fingering: number | null;
+  /** True when a fingering-like marking was present but could not be stored as 1–5. */
+  fingeringUnsupported: boolean;
 }
 
 export interface MusicXmlMeasureIR {

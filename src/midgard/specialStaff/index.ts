@@ -2,6 +2,8 @@ export * from './geometry';
 export * from './blankMeasureStaff';
 export * from './staffChrome';
 export * from './coloredNoteheadsMode';
+export * from './fingeringDisplayMode';
+export * from './fingeringSourceMode';
 export * from './handColors';
 export * from './notePresentation';
 export * from './pitch';

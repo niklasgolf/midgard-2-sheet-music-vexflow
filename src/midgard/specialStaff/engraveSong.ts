@@ -186,7 +186,7 @@ function engraveRowWithLayout(
       bottomPad = Math.max(bottomPad, result.bottomPad);
     }
 
-    // Colored mode: hide fingering digits after text placement wraps FretHandFinger groups.
+    // New colors: hide fingering digits after text placement wraps FretHandFinger groups.
     if (isColoredNoteheadsOn()) {
       for (const host of hosts) {
         hideMidgardFingeringDigits(host.getSvg());

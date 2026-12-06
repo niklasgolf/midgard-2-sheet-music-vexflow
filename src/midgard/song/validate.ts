@@ -95,6 +95,9 @@ function referencedIds(composition: SerializableCompositionSpec): { id: string; 
   composition.noteAttachments?.forEach((a: NoteAttachment, i) => {
     refs.push({ id: a.noteId, path: `noteAttachments[${i}].noteId` });
   });
+  composition.fingerings?.forEach((f, i) => {
+    refs.push({ id: f.noteId, path: `fingerings[${i}].noteId` });
+  });
   return refs;
 }
 
