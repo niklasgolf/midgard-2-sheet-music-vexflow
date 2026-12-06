@@ -1,0 +1,115 @@
+{
+  "M22": {
+    "rows": [
+      [["F#2","red"],["F#4","white"],["D#5","red"]],
+      [["A#3","grey"],["E4","grey"],["C#5","yellow"]],
+      [["F#2","red"],["F#4","white"],["D#5","red"]],
+      [["B3","grey"],["D#4","grey"],["G#4","blue"]],
+      [["F#2","red"],["E4","grey"],["B4","red"]],
+      [["C#4","grey"],["A#4","yellow"]],
+      [["B3","white"],["G#4","blue"],["C#5","red"]],
+      [["A#3","grey"],["F#4","white"]]
+    ]
+  },
+  "M23": {
+    "rows": [
+      [["B2","red"],["E4","white"],["G#4","yellow"]],
+      [["F#3","white"],["D#4","grey"],["F#4","blue"]],
+      [["B3","grey"],["E4","white"],["G#4","yellow"]],
+      [["D#4","grey"],["F#4","blue"]],
+      [["G#4","white"],["E5","red"]],
+      [["F#4","grey"],["D#5","yellow"]],
+      [["G#4","white"],["E5","red"]],
+      [["D#4","grey"],["B4","blue"]]
+    ],
+    "graceNotes": [
+      {"onsetInQuarterNotes":"0","notes":[["A#4","red"]]},
+      {"onsetInQuarterNotes":"1/2","notes":[["A#4","red"]]}
+    ]
+  },
+  "M24": {
+    "rows": [
+      [["F#2","red"],["F#4","white"],["D#5","red"]],
+      [["A#3","grey"],["E4","grey"],["C#5","yellow"]],
+      [["F#2","red"],["F#4","white"],["D#5","red"]],
+      [["B3","grey"],["D#4","grey"],["G#4","blue"]],
+      [["F#2","red"],["E4","grey"],["B4","red"]],
+      [["C#4","grey"],["A#4","yellow"]],
+      [["B3","white"],["G#4","blue"],["C#5","red"]],
+      [["A#3","grey"],["F#4","white"]]
+    ]
+  },
+  "M25": {
+    "rows": [
+      [["B2","red"],["E4","white"],["G#4","yellow"]],
+      [["F#3","white"],["D#4","grey"],["F#4","blue"]],
+      [["B3","grey"],["E4","white"],["G#4","yellow"]],
+      [["D#4","grey"],["F#4","blue"]],
+      [["A4","grey"],["F#5","red"]],
+      [["G#4","grey"],["E5","yellow"]],
+      [["A4","grey"],["F#5","red"]],
+      [["E4","grey"],["C#5","blue"]]
+    ],
+    "graceNotes": [
+      {"onsetInQuarterNotes":"0","notes":[["A#4","red"]]},
+      {"onsetInQuarterNotes":"1/2","notes":[["A#4","red"]]}
+    ]
+  },
+  "M26": {
+    "rows": [
+      [["G#2","red"],["G#4","white"],["E5","red"]],
+      [["B#3","grey"],["F#4","grey"],["D#5","yellow"]],
+      [["G#2","red"],["G#4","white"],["E5","red"]],
+      [["C#4","grey"],["E4","grey"],["A#4","blue"]],
+      [["G#2","red"],["F#4","grey"],["C#5","red"]],
+      [["D#4","grey"],["B#4","yellow"]],
+      [["C#4","white"],["A4","white"],["D#5","red"]],
+      [["B#3","grey"],["G#4","grey"]]
+    ]
+  },
+  "M27": {
+    "rows": [
+      [["C#3","red"],["F#4","white"],["A4","yellow"]],
+      [["G#3","white"],["E4","grey"],["G#4","blue"]],
+      [["C#4","grey"],["F#4","white"],["A4","yellow"]],
+      [["E4","grey"],["G#4","blue"]],
+      [["A4","grey"],["F#5","red"]],
+      [["G#4","grey"],["E5","yellow"]],
+      [["A4","grey"],["F#5","red"]],
+      [["E4","grey"],["C#5","blue"]]
+    ],
+    "graceNotes": [
+      {"onsetInQuarterNotes":"0","notes":[["B4","red"]]},
+      {"onsetInQuarterNotes":"1/2","notes":[["B4","red"]]}
+    ]
+  },
+  "M28": {
+    "rows": [
+      [["G#2","red"],["G#4","white"],["E5","red"]],
+      [["B#3","grey"],["F#4","grey"],["D#5","yellow"]],
+      [["G#2","red"],["G#4","white"],["E5","red"]],
+      [["C#4","grey"],["E4","grey"],["A#4","blue"]],
+      [["G#2","red"],["F#4","grey"],["C#5","red"]],
+      [["D#4","grey"],["B#4","yellow"]],
+      [["C#4","white"],["A4","white"],["D#5","red"]],
+      [["B#3","grey"],["G#4","grey"]]
+    ]
+  },
+  "M29": {
+    "rows": [
+      [["C#3","red"],["F#4","white"],["A4","yellow"]],
+      [["G#3","white"],["E4","grey"],["G#4","blue"]],
+      [["C#4","grey"],["F#4","white"],["A4","yellow"]],
+      [["C#3","yellow"],["E4","grey"],["G#4","blue"]],
+      [["B2","red"],["F#4","white"],["A4","yellow"]],
+      [["D4",null],["E4","grey"],["G#4","blue"]],
+      [["E3","grey"],["F#4","white"],["A4","yellow"]],
+      [["B2","white"],["G#4","blue"],["B4","red"]]
+    ],
+    "graceNotes": [
+      {"onsetInQuarterNotes":"0","notes":[["B4","red"]]},
+      {"onsetInQuarterNotes":"1/2","notes":[["B4","red"]]},
+      {"onsetInQuarterNotes":"1","notes":[["B4","red"]]}
+    ]
+  }
+}

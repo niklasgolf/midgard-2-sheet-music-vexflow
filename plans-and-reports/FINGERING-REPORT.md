@@ -185,3 +185,23 @@ Works with all three display modes.
 3. Étude MusicXML often has little/no `originalFinger`; Original score mode is white until edition digits exist.
 4. Alternates, substitutions, multi-finger marks unsupported.
 5. Cross-bar ties, general import UI, and related G4 deferred items unchanged.
+
+## 7. Étude pages 2–10 backfill
+
+The nine public JSON transcriptions cover M6–M77. The Étude loader matches note
+rows by musical onset and pitch, checks bar-start holds against ties, and
+matches grace notes separately. It seeds only unset personal fingerings on
+fresh and existing IndexedDB saves. Existing choices, including explicit 0,
+and score-original values are preserved. The M0–M5 seed remains separate.
+
+Cursor's browser verification reported 1,758 colored source entries mapped
+to 1,803 saved heads, including 45 same-key duplicates. A fresh save had
+1,921 personal fingering records including page 1. Reload added zero records,
+and both a personal override and an explicit 0 survived reseeding. The 33
+null entries supply no fingering. Thirteen PDF-only heads were excluded at
+transcription time.
+
+If a transcription file fails to load, the score still opens. The completion
+flag is recorded only when the matcher reports no unresolved colored entries,
+so a later reopen can retry an incomplete backfill. The source PDF is a local
+reference.

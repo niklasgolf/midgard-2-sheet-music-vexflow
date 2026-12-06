@@ -1,0 +1,93 @@
+{
+  "M70": {
+    "rows": [
+      [["B2","red"],["E3","blue"],["G#3","white"],["B3","grey"],["G#4","grey"],["E5","yellow"],["G#5","red"]],
+      [["B4","white"]],
+      [["G#4","grey"]],
+      [["B4","white"]],
+      [["G#4","grey"]],
+      [["B4","white"],["F#5","red"]],
+      [["G#4","grey"],["E5","yellow"]],
+      [["B4","white"],["C#5","blue"]]
+    ]
+  },
+  "M71": {
+    "rows": [
+      [["F#3","white"],["D#4","grey"],["D#5","red"]],
+      [["B3","grey"],["F#4","white"]],
+      [["B2","red"],["D#4","grey"]],
+      [["B3","grey"],["F#4","white"]],
+      [["C#3","yellow"],["E4","grey"],["E5","red"]],
+      [["G#3","grey"],["G#4","white"],["D#5","yellow"]],
+      [["G#2","red"],["E4","grey"],["C#5","blue"]],
+      [["G#3","grey"],["G#4","white"]]
+    ]
+  },
+  "M72": {
+    "rows": [
+      [["D#3","white"],["B3","grey"],["B4","red"]],
+      [["G#3","grey"],["D#4","white"]],
+      [["G#2","red"],["B3","grey"]],
+      [["G#3","grey"],["D#4","white"]],
+      [["A2","yellow"],["C#4","grey"],["C#5","red"]],
+      [["E3","grey"],["E4","grey"],["B4","yellow"]],
+      [["E2","red"],["C#4","grey"],["A4","blue"]],
+      [["E3","grey"],["E4","white"]]
+    ]
+  },
+  "M73": {
+    "rows": [
+      [["B2","white"],["G#3","grey"],["G#4","red"]],
+      [["E3","grey"],["B3","white"]],
+      [["E2","red"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"]],
+      [["C3","white"],["A3","grey"]],
+      [["E3","grey"],["C4","white"],["F#4","red"]],
+      [["E2","red"],["A3","grey"],["E4","yellow"]],
+      [["E3","grey"],["C4","white"]]
+    ]
+  },
+  "M74": {
+    "rows": [
+      [["B2","white"],["G#3","grey"],["G#4","red"]],
+      [["E3","grey"],["B3","white"]],
+      [["E2","red"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"]],
+      [["C3","white"],["A3","grey"]],
+      [["E3","grey"],["C4","white"],["F#4","red"]],
+      [["E2","red"],["A3","grey"],["E4","yellow"]],
+      [["E3","grey"],["C4","white"]]
+    ]
+  },
+  "M75": {
+    "rows": [
+      [["B2","white"],["G#3","grey"],["G#4","red"]],
+      [["E3","grey"],["B3","white"]],
+      [["E2","red"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"]],
+      [["B2","white"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"]],
+      [["E2","red"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"]]
+    ]
+  },
+  "M76": {
+    "heldAtStart": [["G#4","red"]],
+    "rows": [
+      [["B2","white"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"]],
+      [["E2","red"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"]],
+      [["B2","white"],["G#3","grey"]],
+      [["E3","grey"],["B3","white"],["F#4","red"]],
+      [["E2","red"],["G#3","grey"],["E4","yellow"]],
+      [["B2","white"],["B3","white"]]
+    ]
+  },
+  "M77": {
+    "heldAtStart": [["B2","white"]],
+    "rows": [
+      [["E2","red"],["G#3","grey"],["E4","red"]]
+    ]
+  }
+}

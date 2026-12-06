@@ -1,0 +1,98 @@
+{
+  "M38": {
+    "rows": [
+      [["G#3","red"],["D4","white"],["E#4","grey"],["B4","grey"],["E#5","blue"]],
+      [["F3","yellow"],["B3","grey"],["G#4","white"],["D5","red"]],
+      [["E3","red"],["A#3","white"],["G4","grey"],["C#5","blue"]],
+      [["D#3","yellow"],["A3","grey"],["C5","white"],["F#5","red"]],
+      [["D3","red"],["G#3","white"],["B4","grey"],["E#5","blue"]],
+      [["C#3","yellow"],["G3","grey"],["E5","white"],["A#5","red"]],
+      [["C3","red"],["F#3","white"],["D#5","grey"],["A5","blue"]],
+      [["B2","yellow"],["F3","grey"],["G#5","white"],["D6","red"]]
+    ]
+  },
+  "M39": {
+    "rows": [
+      [["A#2","red"],["E3","white"],["G5","grey"],["C#6","blue"]],
+      [["E3","yellow"],["A#3","grey"],["G4","white"],["C#5","red"]],
+      [["D#3","red"],["A3","white"],["F#4","grey"],["C5","blue"]],
+      [["D3","yellow"],["G#3","grey"],["B4","white"],["F5","red"]],
+      [["C#3","red"],["G3","white"],["A#4","grey"],["E5","blue"]],
+      [["C3","yellow"],["F#3","grey"],["D#5","white"],["A5","red"]],
+      [["B2","red"],["F3","white"],["D5","grey"],["G#5","blue"]],
+      [["A#2","yellow"],["E3","grey"],["G5","white"],["C#6","red"]]
+    ]
+  },
+  "M40": {
+    "rows": [
+      [["A2","red"],["D#3","white"],["F#5","grey"],["C6","blue"]],
+      [["D#3","yellow"],["A3","grey"],["F#4","white"],["C5","red"]],
+      [["D3","red"],["G#3","white"],["F4","grey"],["B4","blue"]],
+      [["C#3","yellow"],["G3","grey"],["A#4","white"],["E5","red"]],
+      [["C3","red"],["F#3","white"],["A4","grey"],["D#5","blue"]],
+      [["B2","yellow"],["F3","grey"],["D5","white"],["G#5","red"]],
+      [["A#2","red"],["E3","white"],["C#5","grey"],["G5","blue"]],
+      [["A2","yellow"],["D#3","grey"],["F#5","white"],["C6","red"]]
+    ]
+  },
+  "M41": {
+    "rows": [
+      [["G#2","red"],["D3","white"],["F5","grey"],["B5","blue"]],
+      [["G2","yellow"],["C#3","grey"],["A#5","white"],["E6","red"]],
+      [["F#2","red"],["C3","white"],["A5","grey"],["D#6","blue"]],
+      [["F2","yellow"],["B2","grey"],["D6","white"],["G#6","red"]],
+      [["E2","red"],["A#2","white"],["C#6","grey"],["G6","blue"]],
+      [["D#2","yellow"],["A2","grey"],["F#6","white"],["C7","red"]],
+      [["D2","red"],["G#2","white"],["E#6","grey"],["B6","blue"]],
+      [["C#2","yellow"],["F#2",null],["A#6","white"],["E7","red"]]
+    ]
+  },
+  "M42": {
+    "rows": [
+      [["B1","red"],["F#2","white"],["B6","blue"],["D#7","yellow"]],
+      [["D#6","grey"],["B6","red"]],
+      [["A5","grey"],["F#6","white"]],
+      [["D#5","blue"],["B5","grey"]],
+      [["A4","red"],["F#5","white"]],
+      [["D#4","white"],["B4","red"]],
+      [["A3","grey"],["F#4","yellow"]],
+      [["D#3","blue"],["B3","grey"]]
+    ]
+  },
+  "M43": {
+    "rows": [
+      [["A2","red"],["F#3","white"]],
+      [["C2","red"],["C3","grey"],["A3","grey"],["E4","blue"],["F#4","yellow"],["A4","red"]],
+      [["B1","red"],["B2","grey"],["B3","grey"],["E4","white"],["F#4","blue"],["B4","red"]],
+      [["A1","red"],["A2","grey"],["C4","grey"],["E4",null],["F#4","white"],["C5","red"]],
+      [["B1","red"],["B2","grey"],["B3","grey"],["E4","white"],["F#4","blue"],["B4","red"]],
+      [["C2","red"],["C3","grey"],["A3","grey"],["E4","blue"],["F#4","yellow"],["A4","red"]],
+      [["B1","red"],["B2","grey"],["B3","grey"],["E4","white"],["F#4","blue"],["B4","red"]],
+      [["A1","red"],["A2","grey"],["C4","grey"],["E4",null],["F#4","white"],["C5","red"]]
+    ]
+  },
+  "M44": {
+    "rows": [
+      [["B1","red"],["B2","grey"],["B3","grey"],["D#4","white"],["F#4","blue"],["B4","red"]],
+      [["A6","white"],["D#7","red"]],
+      [["D#6","grey"],["B6","yellow"]],
+      [["F#5",null],["D#6",null]],
+      [["B4","red"],["A5","grey"]],
+      [["A4","white"],["D#5","red"]],
+      [["D#4","grey"],["B4","yellow"]],
+      [["F#3","grey"],["D#4","white"]]
+    ]
+  },
+  "M45": {
+    "rows": [
+      [["B2","white"],["A3","grey"]],
+      [["C2","red"],["C3","grey"],["A3","grey"],["E4","blue"],["F#4","yellow"],["A4","red"]],
+      [["B1","red"],["B2","grey"],["B3","grey"],["E4","white"],["F#4","blue"],["B4","red"]],
+      [["A1","red"],["A2","grey"],["C4","grey"],["E4",null],["F#4","white"],["C5","red"]],
+      [["B1","red"],["B2","grey"],["B3","grey"],["E4","white"],["F#4","blue"],["B4","red"]],
+      [["C2","red"],["C3","grey"],["A3","grey"],["E4","blue"],["F#4","yellow"],["A4","red"]],
+      [["B1","red"],["B2","grey"],["B3","grey"],["E4","white"],["F#4","blue"],["B4","red"]],
+      [["A1","red"],["A2","grey"],["F#4","grey"],["C5",null],["E5",null],["F#5","red"]]
+    ]
+  }
+}

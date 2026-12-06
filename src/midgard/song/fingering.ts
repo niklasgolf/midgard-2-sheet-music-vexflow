@@ -378,6 +378,7 @@ export function mergeImportedSongPreservingUserFingers(
       ...Object.fromEntries(
         Object.entries(existing.header.extras ?? {}).filter(([k]) =>
           k === 'etudeUserFingerSeed' ||
+          k === 'etudeUserFingerSeedM6M77' ||
           k === 'fingeringLegacyMigrated' ||
           k === 'fingeringLegacyAmbiguous'
         )
