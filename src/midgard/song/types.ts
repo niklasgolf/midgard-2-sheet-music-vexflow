@@ -10,6 +10,7 @@ export interface MidgardEngravingOverrides {
     beforeNoteId: string;
   }[];
   leftwardBeamStarts?: readonly string[];
+  hiddenRestIds?: readonly string[];
 }
 
 /** Catalogue / library metadata — entirely midGard-owned. */

@@ -184,11 +184,10 @@ export interface IntraMeasureSpanResult {
 /**
  * Queue intra-measure hairpins / pedals (and other non-slur continuous marks) before draw.
  *
- * midGard notation philosophy: maximum musical precision, minimum visual distraction.
- * Traditional slur/tie curves are not drawn — endpoints stay in the Song DB for a
- * future cross-boundary continuation marking system.
+ * The midGard renderer handles ties separately as held-key marks.
+ * Continuous slurs stay in the Song data.
  */
-export function applyIntraMeasureSpans(ctx: MeasureDecorationContext): IntraMeasureSpanResult {
+export function applyIntraMeasureSpans(ctx: MeasureDecorationContext, drawComposeTies = true): IntraMeasureSpanResult {
   const { factory, noteById, composition, ordinaryMeasure } = ctx;
   const hairpins: StaveHairpin[] = [];
   const pedals: PedalMarking[] = [];
@@ -196,13 +195,14 @@ export function applyIntraMeasureSpans(ctx: MeasureDecorationContext): IntraMeas
   for (const span of composition.continuous?.spans ?? []) {
     if (!bothEndsPresent(noteById, span.from, span.to)) continue;
     if (barFromNoteId(span.from) !== ordinaryMeasure) continue;
-    // Skip traditional slur/tie drawing; preserve data only (continuation system later).
+    // This pass does not draw continuous slurs or ties.
     if (span.kind === 'slur' || span.kind === 'tie') continue;
     const pedal = applyContinuousSpan(factory, noteById, span);
     if (pedal) pedals.push(pedal);
   }
 
   for (const span of composition.spans ?? []) {
+    if (span.kind === 'tie' && !drawComposeTies) continue;
     if (!('from' in span) || !span.from || !('to' in span) || !span.to) continue;
     if (!bothEndsPresent(noteById, span.from, span.to)) continue;
     if (barFromNoteId(span.from) !== ordinaryMeasure) continue;

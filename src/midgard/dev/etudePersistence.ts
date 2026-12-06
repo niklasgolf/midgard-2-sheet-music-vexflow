@@ -152,10 +152,9 @@ export async function loadAndPersistEtudeSong(repo: SongRepository): Promise<Son
   }
 
   song = migrateSongDocument(song);
-  if (!song.header.midgardEngraving) {
-    const midgardEngraving = JSON.parse(playingCopyOverrides) as MidgardEngravingOverrides;
-    song = { ...song, header: { ...song.header, midgardEngraving } };
-  }
+  const defaultEngraving = JSON.parse(playingCopyOverrides) as MidgardEngravingOverrides;
+  const midgardEngraving = { ...defaultEngraving, ...song.header.midgardEngraving };
+  song = { ...song, header: { ...song.header, midgardEngraving } };
 
   const seededPage1 = song.header.extras?.[ETUDE_USER_FINGER_SEED_KEY] === ETUDE_USER_FINGER_SEED_VALUE;
   if (!seededPage1) {

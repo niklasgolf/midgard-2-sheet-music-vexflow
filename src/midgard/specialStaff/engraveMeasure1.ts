@@ -6,6 +6,7 @@
 import {
   Category,
   Factory,
+  isStaveNote,
   MeasureHost,
   Stem,
   type Note,
@@ -78,6 +79,7 @@ export interface EngraveMidgardOrdinaryOptions {
   placeText?: boolean;
   /** Beam starts selected in the playing-copy data. */
   leftwardBeamStarts?: ReadonlySet<string>;
+  hiddenRestIds?: ReadonlySet<string>;
   /** Staff group range / Y offset for this engraving pass. */
   layout?: StaffLayout;
   /**
@@ -211,6 +213,14 @@ export function engraveMidgardOrdinaryMeasure(
     tieSpans,
   });
 
+  const allNotes = [...rhBuilt.flatMap((b) => b.notes), ...lhBuilt.flatMap((b) => b.notes)];
+  // Keep the rest's ticks, but exclude it from drawing and collision formatting.
+  for (const note of allNotes) {
+    if (isStaveNote(note) && note.isRest() && options.hiddenRestIds?.has(note.getAttribute('id'))) {
+      note.renderOptions.draw = false;
+    }
+  }
+
   const occupiedYs = remapMeasureHandsToMidgard(
     rhBuilt.flatMap((b) => b.notes),
     lhBuilt.flatMap((b) => b.notes),
@@ -224,7 +234,6 @@ export function engraveMidgardOrdinaryMeasure(
   applyPresentation();
 
   const allVoices = [...rhBuilt.map((b) => b.voice), ...lhBuilt.map((b) => b.voice)];
-  const allNotes = [...rhBuilt.flatMap((b) => b.notes), ...lhBuilt.flatMap((b) => b.notes)];
 
   // Mid-song / mid-measure traditional clef changes stay in the voice for MIDI
   // parsing, but must not draw on the unified chromatic staff (pitch is already
@@ -273,7 +282,7 @@ export function engraveMidgardOrdinaryMeasure(
   let spanResult: ReturnType<typeof applyIntraMeasureSpans> = { hairpins: [], pedals: [] };
   if (decorationCtx) {
     applyPreFormatAttachments(decorationCtx);
-    spanResult = applyIntraMeasureSpans(decorationCtx);
+    spanResult = applyIntraMeasureSpans(decorationCtx, false);
   }
 
   ctx.clear();

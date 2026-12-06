@@ -10,7 +10,7 @@ import {
   compositionIndexForOrdinaryMeasure,
 } from '../engraving/fromComposition';
 import type { GraceGroupSpec, Song } from '../song/types';
-import { drawMidgardTieHalves, indexMidgardTieHalves } from './crossMeasureTies';
+import { drawMidgardTies, indexMidgardTies } from './crossMeasureTies';
 import { resolveMidgardGraceOverrides } from './playingCopy';
 import { engraveMidgardMeasure0 } from './engraveMeasure0';
 import { engraveMidgardOrdinaryMeasure } from './engraveMeasure1';
@@ -111,7 +111,8 @@ function engraveRowWithLayout(
 ): MidgardEngraveResult {
   const context = openingContextFromSong(song);
   const composition = song.music.composition;
-  const tieHalves = indexMidgardTieHalves(composition);
+  const ties = indexMidgardTies(composition);
+  const hiddenRestIds = new Set(song.header.midgardEngraving?.hiddenRestIds);
   const leftwardBeamStarts = new Set(song.header.midgardEngraving?.leftwardBeamStarts);
 
   const staging = document.createElement('div');
@@ -146,9 +147,9 @@ function engraveRowWithLayout(
               composition,
             });
             hosts.push(m0.host);
-            const halves = tieHalves.get(n);
-            if (halves && m0.noteById) {
-              drawMidgardTieHalves(m0.host.getSvg(), m0.noteById, halves, m0.host.getWidth());
+            const pieces = ties.get(n);
+            if (pieces && m0.noteById) {
+              drawMidgardTies(m0.host.getSvg(), m0.noteById, pieces, m0.host.getWidth());
             }
           } else {
             const m0 = engraveMidgardMeasure0({
@@ -174,14 +175,15 @@ function engraveRowWithLayout(
           composition,
           placeText: false,
           leftwardBeamStarts,
+          hiddenRestIds,
           graceOverrides,
           layout,
           forcedWidth,
         });
         hosts.push(engraved.host);
-        const halves = tieHalves.get(n);
-        if (halves) {
-          drawMidgardTieHalves(engraved.host.getSvg(), engraved.noteById, halves, engraved.host.getWidth());
+        const pieces = ties.get(n);
+        if (pieces) {
+          drawMidgardTies(engraved.host.getSvg(), engraved.noteById, pieces, engraved.host.getWidth());
         }
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
