@@ -6,7 +6,7 @@
  * getLedgerLines width math — same as traditional notation.
  */
 
-import { isStaveNote, type NoteHead, type StaveNote, type StemmableNote } from '../engine';
+import { isStaveNote, StaveNote, type NoteHead, type StemmableNote } from '../engine';
 import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
 import { MIDGARD_SEMITONE, midgardNoteY } from './geometry';
 import {
@@ -79,6 +79,13 @@ function handForNote(note: StaveNote): SpecialStaffHand {
   return 'right';
 }
 
+interface MidgardLedgerSegment {
+  x: number;
+  y: number;
+  width: number;
+  headIndexes: number[];
+}
+
 /**
  * Build VF-compatible ledger segments for one StaveNote using midGard Y rules
  * and traditional notehead span / strokePx padding (StaveNote.getLedgerLines).
@@ -87,7 +94,7 @@ function handForNote(note: StaveNote): SpecialStaffHand {
 export function computeMidgardLedgerSegments(
   note: StaveNote,
   yOffset = 0
-): { x: number; y: number; width: number }[] {
+): MidgardLedgerSegment[] {
   if (note.isRest()) return [];
   const strokePx = note.renderOptions.strokePx ?? 3;
   // Colored ON: heads carry a wide black outer rim — extend past that rim so the
@@ -115,7 +122,7 @@ export function computeMidgardLedgerSegments(
   }
 
   const beginX = note.getNoteHeadBeginX();
-  const lines: { x: number; y: number; width: number }[] = [];
+  const lines: MidgardLedgerSegment[] = [];
   for (const [yKey, yHeads] of byY) {
     if (!yHeads.length) continue;
     const left = Math.min(...yHeads.map((h) => h.getDisplacementX()));
@@ -124,6 +131,7 @@ export function computeMidgardLedgerSegments(
       x: beginX + left - endPad,
       y: yKey,
       width: right - left + 2 * endPad,
+      headIndexes: yHeads.map((head) => heads.indexOf(head)),
     });
   }
   return lines;
@@ -147,7 +155,17 @@ export function installMidgardLedgerDrawing(note: StemmableNote, yOffset = 0): v
     strokeStyle: ledgerInk,
     fillStyle: ledgerInk,
   });
-  // Leave note.drawLedgerLines as the original VF implementation.
+  // Group the native ledger paths so a tie can target them independently of stems.
+  note.drawLedgerLines = () => {
+    if (!note.getLedgerLines().length) return;
+    const ctx = note.checkContext();
+    ctx.openGroup('midgard-ledgers');
+    try {
+      StaveNote.prototype.drawLedgerLines.call(note);
+    } finally {
+      ctx.closeGroup();
+    }
+  };
 }
 
 /** Tag the note with hand so ledger MIDI resolution stays reliable after coloring. */

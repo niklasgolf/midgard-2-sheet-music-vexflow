@@ -19,6 +19,23 @@ import type { SpecialStaffHand } from './handColors';
 export const MIDGARD_OMITTED_ATTR = 'data-midgard-omitted';
 export const MIDGARD_OMITTED_SAME_KEY_HOLD = 'same-key-hold';
 
+interface HeadLocation {
+  note: StemmableNote;
+  index: number;
+}
+
+const transferredHeads = new WeakMap<StemmableNote, Map<number, HeadLocation>>();
+const removedHeadIndexes = new WeakMap<StemmableNote, ReadonlySet<number>>();
+
+/** Resolve an original Song head to its visible head after consolidation. */
+export function resolveMidgardVisibleHead(note: StemmableNote, index: number): HeadLocation {
+  const transferred = transferredHeads.get(note)?.get(index);
+  const target = transferred ?? { note, index };
+  const removed = removedHeadIndexes.get(target.note);
+  const offset = removed ? [...removed].filter((removedIndex) => removedIndex < target.index).length : 0;
+  return { note: target.note, index: target.index - offset };
+}
+
 /** True when a note was silenced by same-key-hold consolidation. */
 export function isMidgardOmittedHold(note: StemmableNote): boolean {
   return note.getAttribute(MIDGARD_OMITTED_ATTR) === MIDGARD_OMITTED_SAME_KEY_HOLD;
@@ -311,6 +328,12 @@ export function consolidateSameKeyHolds(options: ConsolidateSameKeyHoldsOptions)
         omitIndexes.set(ev.note, set);
       }
       set.add(ev.keyIndex);
+      let transfers = transferredHeads.get(ev.note);
+      if (!transfers) {
+        transfers = new Map();
+        transferredHeads.set(ev.note, transfers);
+      }
+      transfers.set(ev.keyIndex, { note: longerForTransfer.note, index: longerForTransfer.keyIndex });
     }
   }
 
@@ -318,6 +341,7 @@ export function consolidateSameKeyHolds(options: ConsolidateSameKeyHoldsOptions)
     const meta = noteMeta.get(note);
     if (!meta || !isStaveNote(note)) continue;
 
+    removedHeadIndexes.set(note, indexes);
     if (indexes.size >= note.keys.length) {
       silenceNoteKeepDuration(note);
       continue;

@@ -10,6 +10,7 @@ import {
   compositionIndexForOrdinaryMeasure,
 } from '../engraving/fromComposition';
 import type { Song } from '../song/types';
+import { drawMidgardTieHalves, indexMidgardTieHalves } from './crossMeasureTies';
 import { engraveMidgardMeasure0 } from './engraveMeasure0';
 import { engraveMidgardOrdinaryMeasure } from './engraveMeasure1';
 import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
@@ -108,6 +109,7 @@ function engraveRowWithLayout(
 ): MidgardEngraveResult {
   const context = openingContextFromSong(song);
   const composition = song.music.composition;
+  const tieHalves = indexMidgardTieHalves(composition);
 
   const staging = document.createElement('div');
   staging.setAttribute('data-midgard-special-staging', '');
@@ -140,6 +142,10 @@ function engraveRowWithLayout(
               composition,
             });
             hosts.push(m0.host);
+            const halves = tieHalves.get(n);
+            if (halves && m0.noteById) {
+              drawMidgardTieHalves(m0.host.getSvg(), m0.noteById, halves, m0.host.getWidth());
+            }
           } else {
             const m0 = engraveMidgardMeasure0({
               parent: staging,
@@ -167,6 +173,10 @@ function engraveRowWithLayout(
           forcedWidth,
         });
         hosts.push(engraved.host);
+        const halves = tieHalves.get(n);
+        if (halves) {
+          drawMidgardTieHalves(engraved.host.getSvg(), engraved.noteById, halves, engraved.host.getWidth());
+        }
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
         throw new Error(`midGard engrave failed at measure ${n}: ${detail}`);
