@@ -5,8 +5,11 @@
 
 import {
   Category,
+  type Element as EngravingElement,
   GhostNote,
+  GraceNoteGroup,
   Glyphs,
+  Stem,
   isStaveNote,
   type StemmableNote,
 } from '../engine';
@@ -170,17 +173,44 @@ function isWholeDuration(duration: string): boolean {
   return d === '1' || d === '1/2'; // whole or breve — stemless filled contour
 }
 
-/** Tag VF objects so the post-draw stem/beam/flag polish can restore hand ink. */
+const MIDGARD_LEFTWARD_RIGHT_HAND_CLASS = 'midgard-right-hand-leftward';
+const MIDGARD_LEFTWARD_RIGHT_HAND_OPACITY = '0.6';
+
+function tagLeftwardRightHand(element: EngravingElement, fades: boolean): void {
+  if (fades) element.addClass(MIDGARD_LEFTWARD_RIGHT_HAND_CLASS);
+  else element.removeClass(MIDGARD_LEFTWARD_RIGHT_HAND_CLASS);
+}
+
+function tagHandLayer(element: EngravingElement, hand: SpecialStaffHand): void {
+  const otherHand = hand === 'left' ? 'right' : 'left';
+  element.removeClass(`midgard-hand-${otherHand}`);
+  element.addClass(`midgard-hand-${hand}`);
+}
+
+/** Tag engraving objects for the midGard SVG presentation pass. */
 function tagMidgardHand(note: StemmableNote, hand: SpecialStaffHand): void {
   note.setAttribute('data-midgard-hand', hand);
+  tagHandLayer(note, hand);
+  for (const tuplet of note.getTupletStack()) tagHandLayer(tuplet, hand);
+
+  // A down stem in the SVG points left after the page's clockwise rotation.
+  const stem = note.getStem();
+  const fades = hand === 'right' && !!stem && note.getStemDirection() === Stem.DOWN;
+  tagLeftwardRightHand(note, fades);
+  if (stem) tagLeftwardRightHand(stem, fades);
+
+  for (const modifier of note.getModifiers()) {
+    if (!(modifier instanceof GraceNoteGroup)) continue;
+    for (const grace of modifier.getGraceNotes()) {
+      if (isStaveNote(grace)) tagMidgardHand(grace, hand);
+    }
+  }
+
   const beam = note.getBeam();
   if (!beam) return;
   beam.setAttribute('data-midgard-hand', hand);
-  // Beam.draw() puts attrs.class onto the SVG group — reliable for partial beams.
-  const handClass = hand === 'left' ? 'midgard-hand-left' : 'midgard-hand-right';
-  const otherClass = hand === 'left' ? 'midgard-hand-right' : 'midgard-hand-left';
-  if (beam.hasClass(otherClass)) beam.removeClass(otherClass);
-  if (!beam.hasClass(handClass)) beam.addClass(handClass);
+  tagHandLayer(beam, hand);
+  tagLeftwardRightHand(beam, hand === 'right' && beam.getStemDirection() === Stem.DOWN);
 }
 
 /**
@@ -535,6 +565,12 @@ function polishMidgardBeamInk(svg: SVGSVGElement): void {
       else if (existing === MIDGARD_STEM_BEAM_INK_RIGHT.toLowerCase()) hand = 'right';
     }
     if (hand) paintStemBeamFlagGroup(beam, midgardStemBeamInk(hand));
+    if (beam.classList.contains(MIDGARD_LEFTWARD_RIGHT_HAND_CLASS)) {
+      // Beam groups also own stem groups. Fade the strips independently.
+      for (const strip of beam.querySelectorAll(':scope > path')) {
+        strip.setAttribute('opacity', MIDGARD_LEFTWARD_RIGHT_HAND_OPACITY);
+      }
+    }
   }
 }
 
@@ -543,9 +579,31 @@ function polishMidgardStemBeamInk(svg: SVGSVGElement): void {
   for (const sel of ['g.vf-stem', 'g.vf-Stem', 'g.vf-flag', 'g.vf-Flag']) {
     for (const g of svg.querySelectorAll(sel)) {
       paintStemBeamFlagGroup(g, resolveMidgardStemInk(g));
+      const directionOwner = sel.toLowerCase() === 'g.vf-flag'
+        ? g.closest('g.vf-stavenote')
+        : g;
+      if (directionOwner?.classList.contains(MIDGARD_LEFTWARD_RIGHT_HAND_CLASS)) {
+        g.setAttribute('opacity', MIDGARD_LEFTWARD_RIGHT_HAND_OPACITY);
+      }
     }
   }
   polishMidgardBeamInk(svg);
+}
+
+/** Keep each hand's internal order while placing right-hand graphics below left-hand graphics. */
+function orderMidgardHandLayers(svg: SVGSVGElement): void {
+  const firstLeftByParent = new Map<Element, Element>();
+  for (const group of svg.querySelectorAll('g.midgard-hand-left, g.midgard-hand-right')) {
+    const parent = group.parentElement;
+    if (!parent) continue;
+
+    const firstLeft = firstLeftByParent.get(parent);
+    if (group.classList.contains('midgard-hand-left')) {
+      if (!firstLeft) firstLeftByParent.set(parent, group);
+    } else if (firstLeft) {
+      parent.insertBefore(group, firstLeft);
+    }
+  }
 }
 
 /**
@@ -608,4 +666,5 @@ export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
   }
 
   polishMidgardStemBeamInk(svg);
+  orderMidgardHandLayers(svg);
 }
