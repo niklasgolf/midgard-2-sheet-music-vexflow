@@ -4,11 +4,12 @@
  */
 
 import {
-  buildA4PageColumn,
   buildMidgardVerticalA4Column,
+  buildTraditionalA4ColumnFromPageRanges,
   songUsesA4Portrait,
   type MidgardLayoutOverflow,
   type SizedMeasure,
+  type TraditionalPageFitIssue,
 } from '../layout/a4Pages';
 import { songSupportsMidgardSpecialStaff } from '../song/capabilities';
 import { activeMeasureRows } from '../song/measureRows';
@@ -62,10 +63,13 @@ export interface MusicalDataInspectorResult {
   getMidgardA4Snapshot(): {
     pageCount: number;
     pageRanges: string[];
+    /** Ordered measure ids per page (authoritative for traditional sync). */
+    pageMeasureIds: number[][];
     titleSpaceBlocks: number;
     titleBlocksOnPage1: number;
     measureOrder: number[];
     overflows: MidgardLayoutOverflow[];
+    traditionalFitIssues: TraditionalPageFitIssue[];
   } | null;
 }
 
@@ -388,36 +392,58 @@ export function mountScoreWorkspace(options: {
 
     // Kept for title-space reflow without re-engraving.
     let midgardColumnEl: HTMLElement | null = null;
+    let traditionalColumnEl: HTMLElement | null = null;
     let lastMidOverflows: MidgardLayoutOverflow[] = [];
+    let lastPageRanges: number[][] = [];
+    let lastTradFitIssues: TraditionalPageFitIssue[] = [];
 
-    const mountMidgardColumn = (blocks: TitleSpaceBlocks) => {
+    const mountSyncedA4Columns = (blocks: TitleSpaceBlocks) => {
       if (!midSized.length) {
         midgardColumnEl = null;
+        traditionalColumnEl = null;
         lastMidOverflows = [];
+        lastPageRanges = [];
+        lastTradFitIssues = [];
         return null;
       }
-      const built = buildMidgardVerticalA4Column({
+      const midBuilt = buildMidgardVerticalA4Column({
         measures: midSized,
         titleSpaceBlocks: blocks,
       });
-      midgardColumnEl = built.column;
-      lastMidOverflows = built.overflows;
-      return built;
+      const tradBuilt = buildTraditionalA4ColumnFromPageRanges({
+        measures: tradSized,
+        pageRanges: midBuilt.pageRanges,
+      });
+      midgardColumnEl = midBuilt.column;
+      traditionalColumnEl = tradBuilt.column;
+      lastMidOverflows = midBuilt.overflows;
+      lastPageRanges = midBuilt.pageRanges.map((r) => [...r]);
+      lastTradFitIssues = tradBuilt.fitIssues;
+      return { midBuilt, tradBuilt };
     };
 
-    const midCol = mountMidgardColumn(titleSpaceBlocks);
-    const tradCol = buildA4PageColumn({ notation: 'traditional', measures: tradSized });
+    const mounted = mountSyncedA4Columns(titleSpaceBlocks);
 
     const dual = document.createElement('div');
     dual.className = 'a4-dual-columns';
-    if (midCol) dual.appendChild(midCol.column);
-    dual.appendChild(tradCol.column);
-    dual.dataset.midgardPages = String(midCol?.pageCount ?? 0);
-    dual.dataset.traditionalPages = String(tradCol.pageCount);
-    dual.dataset.titleSpaceBlocks = String(titleSpaceBlocks);
-    if (midCol?.overflows.length) {
-      dual.dataset.midgardOverflows = String(midCol.overflows.length);
+    if (mounted) {
+      dual.appendChild(mounted.midBuilt.column);
+      dual.appendChild(mounted.tradBuilt.column);
+      dual.dataset.midgardPages = String(mounted.midBuilt.pageCount);
+      dual.dataset.traditionalPages = String(mounted.tradBuilt.pageCount);
+      if (mounted.midBuilt.overflows.length) {
+        dual.dataset.midgardOverflows = String(mounted.midBuilt.overflows.length);
+      }
+      if (mounted.tradBuilt.fitIssues.length) {
+        dual.dataset.traditionalFitIssues = String(mounted.tradBuilt.fitIssues.length);
+      }
+    } else {
+      // No midGard Special Staff — fall back should not happen for A4 Étude.
+      dual.dataset.midgardPages = '0';
+      dual.dataset.traditionalPages = '0';
     }
+    dual.dataset.titleSpaceBlocks = String(titleSpaceBlocks);
+    dual.dataset.pageSync = 'midgard';
 
     const printBar = document.createElement('div');
     printBar.className = 'a4-print-bar app-chrome';
@@ -425,7 +451,7 @@ export function mountScoreWorkspace(options: {
       <span class="a4-print-label">Print</span>
       <button type="button" class="a4-print-btn" data-print="midgard">midGard pages</button>
       <button type="button" class="a4-print-btn" data-print="traditional">Traditional pages</button>
-      <span class="a4-print-hint">Portrait A4 · outlines hidden when printing</span>
+      <span class="a4-print-hint">midGard portrait · Traditional landscape · outlines hidden when printing</span>
     `;
     printBar.addEventListener('click', (ev) => {
       const btn = (ev.target as Element | null)?.closest?.('button[data-print]') as HTMLElement | null;
@@ -442,18 +468,33 @@ export function mountScoreWorkspace(options: {
 
     reflowMidgardTitleSpaceImpl = (blocks: TitleSpaceBlocks) => {
       titleSpaceBlocks = blocks;
-      const prev = midgardColumnEl;
-      const built = mountMidgardColumn(blocks);
+      const prevMid = midgardColumnEl;
+      const prevTrad = traditionalColumnEl;
+      const built = mountSyncedA4Columns(blocks);
       if (!built) return;
-      if (prev?.parentElement === dual) {
-        dual.replaceChild(built.column, prev);
+      if (prevMid?.parentElement === dual) {
+        dual.replaceChild(built.midBuilt.column, prevMid);
       } else {
-        dual.insertBefore(built.column, dual.firstChild);
+        dual.insertBefore(built.midBuilt.column, dual.firstChild);
       }
-      dual.dataset.midgardPages = String(built.pageCount);
+      if (prevTrad?.parentElement === dual) {
+        dual.replaceChild(built.tradBuilt.column, prevTrad);
+      } else {
+        dual.appendChild(built.tradBuilt.column);
+      }
+      dual.dataset.midgardPages = String(built.midBuilt.pageCount);
+      dual.dataset.traditionalPages = String(built.tradBuilt.pageCount);
       dual.dataset.titleSpaceBlocks = String(blocks);
-      if (built.overflows.length) dual.dataset.midgardOverflows = String(built.overflows.length);
-      else delete dual.dataset.midgardOverflows;
+      if (built.midBuilt.overflows.length) {
+        dual.dataset.midgardOverflows = String(built.midBuilt.overflows.length);
+      } else {
+        delete dual.dataset.midgardOverflows;
+      }
+      if (built.tradBuilt.fitIssues.length) {
+        dual.dataset.traditionalFitIssues = String(built.tradBuilt.fitIssues.length);
+      } else {
+        delete dual.dataset.traditionalFitIssues;
+      }
     };
 
     getMidgardA4SnapshotImpl = () => {
@@ -476,10 +517,12 @@ export function mountScoreWorkspace(options: {
       return {
         pageCount: pages.length,
         pageRanges,
+        pageMeasureIds: lastPageRanges.map((r) => [...r]),
         titleSpaceBlocks,
         titleBlocksOnPage1,
         measureOrder,
         overflows: [...lastMidOverflows],
+        traditionalFitIssues: [...lastTradFitIssues],
       };
     };
   } else {

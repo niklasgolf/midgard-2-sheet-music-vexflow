@@ -3,7 +3,11 @@
  * ONE MEASURE = ONE DIV = ONE SVG. No ContinuousLayout page reflow.
  */
 
-import { a4PrintableWidthPx, packMeasuresIntoRows, songUsesA4Portrait } from '../layout/a4Pages';
+import {
+  a4LandscapePrintableWidthPx,
+  packMeasuresIntoRows,
+  songUsesA4Portrait,
+} from '../layout/a4Pages';
 import { activeMeasureRows } from '../song/measureRows';
 import type { Song } from '../song/types';
 import type { MeasureHost, Voice } from '../engine';
@@ -200,7 +204,9 @@ export function engraveSong(song: Song, options: SongEngraveOptions): SongEngrav
         height: m.height,
         element: m.host.element,
       }));
-      activeRows = packMeasuresIntoRows(sized, a4PrintableWidthPx()).map((row) =>
+      // Match traditional landscape printable width so pre-A4 row align groups
+      // are close to the final synced systems (A4 remount still re-aligns).
+      activeRows = packMeasuresIntoRows(sized, a4LandscapePrintableWidthPx()).map((row) =>
         row.map((m) => m.measureNumber)
       );
     } else {

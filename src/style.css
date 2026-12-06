@@ -771,6 +771,21 @@ header p {
   padding-right: 12mm;
 }
 
+/* Traditional synced edition: landscape A4 (297 × 210 mm). */
+.a4-page--traditional-landscape,
+.a4-page--traditional-synced {
+  position: relative;
+  width: 297mm;
+  height: 210mm;
+  gap: 0;
+  /* No top/bottom pad — first system at top inside border; sides keep label room. */
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 12mm;
+  padding-right: 12mm;
+  background: #fff;
+}
+
 .a4-page-meta {
   flex: 0 0 auto;
   font-family: var(--mono);
@@ -799,6 +814,65 @@ header p {
   max-width: calc(297mm - 10mm);
 }
 
+.a4-page-column--traditional-landscape {
+  /* On screen, each page sits in a portrait 210×297 wrap (rotated landscape). */
+  max-width: 100%;
+}
+
+/*
+ * Screen comparison wrap: portrait A4 footprint. The landscape page (297×210)
+ * is rotated 90° CW so it fills the wrap; print clears transform + wrap size.
+ */
+.a4-traditional-screen-wrap {
+  box-sizing: border-box;
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.a4-traditional-screen-wrap > .a4-page--traditional-landscape,
+.a4-traditional-screen-wrap > .a4-page--traditional-synced {
+  position: absolute;
+  top: 0;
+  /* Origin at wrap’s top-right; rotate 90° CW → fills 210×297 with all edges visible. */
+  left: 210mm;
+  transform: rotate(90deg);
+  transform-origin: top left;
+}
+
+/*
+ * Traditional page # + measure range: 90° CW in the far-right sheet margin.
+ * Origin 9mm from the right padding edge so glyph thickness stays in the 12mm
+ * margin (same rotate math as midGard-left). Out of flow — no top header.
+ */
+.a4-page-meta--traditional-side {
+  position: absolute;
+  z-index: 1;
+  left: calc(100% - 9mm);
+  /* 5 mm from the paper top edge; absolute — no music-grid reserve. */
+  top: 5mm;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+  line-height: 1.1;
+  pointer-events: none;
+  transform: rotate(90deg);
+  transform-origin: top left;
+  max-width: calc(210mm - 4mm);
+}
+
+/* Legacy flex stack (non-synced traditional packer); synced pages use body grid. */
+.a4-traditional-page-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  max-width: 100%;
+  background: transparent;
+}
+
 .a4-page-body {
   flex: 1 1 auto;
   display: flex;
@@ -807,6 +881,72 @@ header p {
   gap: 6px;
   min-height: 0;
   overflow: hidden;
+}
+
+/*
+ * Traditional synced body = CSS Grid, one track per musical system.
+ * Tracks size to tight system height; base gap 0. Surplus → space-evenly
+ * (equal shares above, between, and below; single-system centers).
+ */
+.a4-page-body--traditional-synced {
+  display: grid;
+  grid-template-columns: max-content;
+  grid-auto-rows: max-content;
+  justify-content: start;
+  align-content: start;
+  align-items: start;
+  justify-items: start;
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.a4-page-body--traditional-synced[data-grid-align='space-evenly'] {
+  align-content: space-evenly;
+}
+
+.a4-traditional-system {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+/*
+ * Fit-scale shell: layout box = unscaled × scale so the grid reserves the
+ * rendered footprint (transform alone would leave the unscaled box).
+ */
+.a4-traditional-system-shell {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.a4-traditional-system-inner {
+  margin: 0;
+  padding: 0;
+  transform-origin: top left;
+  background: transparent;
+}
+
+.a4-page--traditional-synced .a4-measures-row,
+.a4-page--traditional-landscape .a4-measures-row {
+  background: transparent;
+}
+
+.a4-page--traditional-synced .measure,
+.a4-page--traditional-landscape .measure {
+  background: transparent;
+}
+
+.a4-page--traditional-synced .measure > svg,
+.a4-page--traditional-landscape .measure > svg {
+  background: #ffffff;
 }
 
 .a4-page-body--midgard-vertical {
@@ -950,8 +1090,15 @@ header p {
 }
 
 @media print {
+  /* Default / midGard print: portrait A4. */
   @page {
     size: A4 portrait;
+    margin: 0;
+  }
+
+  /* Named page for traditional landscape sheets. */
+  @page traditional-landscape {
+    size: A4 landscape;
     margin: 0;
   }
 
@@ -999,9 +1146,74 @@ header p {
     margin: 0;
   }
 
-  .a4-page:last-child {
+  /* midGard pages are direct column children — last one skips a trailing break. */
+  .a4-page-column--midgard > .a4-page:last-child {
     page-break-after: auto;
     break-after: auto;
+  }
+
+  /*
+   * Traditional screen wraps: clear rotation/footprint so each sheet is upright
+   * landscape 297×210. One wrap = one page (no extra blank sheets).
+   */
+  .a4-traditional-screen-wrap {
+    width: 297mm !important;
+    height: 210mm !important;
+    position: static !important;
+    overflow: visible !important;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .a4-traditional-screen-wrap:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .a4-traditional-screen-wrap > .a4-page--traditional-landscape,
+  .a4-traditional-screen-wrap > .a4-page--traditional-synced {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .a4-page--traditional-landscape,
+  .a4-page--traditional-synced {
+    width: 297mm !important;
+    height: 210mm !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    padding-left: 12mm !important;
+    padding-right: 12mm !important;
+    background: #fff !important;
+    page: traditional-landscape;
+  }
+
+  .a4-page-body--traditional-synced {
+    display: grid !important;
+    gap: 0 !important;
+    height: 100% !important;
+  }
+
+  .a4-page-body--traditional-synced[data-grid-align='space-evenly'] {
+    align-content: space-evenly !important;
+  }
+
+  .a4-page-body--traditional-synced[data-grid-align='start'] {
+    align-content: start !important;
+  }
+
+  .a4-page--traditional-synced .measure,
+  .a4-page--traditional-landscape .measure {
+    background: transparent !important;
+  }
+
+  .a4-page--traditional-synced .measure > svg,
+  .a4-page--traditional-landscape .measure > svg {
+    background: transparent !important;
   }
 
   .a4-page-meta {
@@ -1021,6 +1233,16 @@ header p {
     /* Keep side placement / 90° CW in print (same as screen). */
     position: absolute !important;
     left: 9mm !important;
+    top: 5mm !important;
+    transform: rotate(90deg) !important;
+    transform-origin: top left !important;
+  }
+
+  .a4-page-meta--traditional-side {
+    color: #333 !important;
+    /* Far-right margin, 90° CW, 5 mm from paper top — no music-grid reserve. */
+    position: absolute !important;
+    left: calc(100% - 9mm) !important;
     top: 5mm !important;
     transform: rotate(90deg) !important;
     transform-origin: top left !important;

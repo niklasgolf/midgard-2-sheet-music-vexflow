@@ -1,12 +1,12 @@
-# Phase G4 Report — Complete Étude on Portrait A4 Pages
+# Phase G4 Report — Complete Étude on Synced A4 Pages (midGard Portrait / Traditional Landscape)
 
 **Project:** midGard Sheet Music v2  
-**Date:** 2026-12-05  
-**Status:** **Complete for visual review** (four equal column slots + title-space slots + true-time + full-slot Type B M0)  
+**Date:** 2026-12-06  
+**Status:** **Complete for visual review** (four equal column slots + title-space + true-time + Type B M0 + **synced traditional landscape CSS Grid with uniform fit-scale fallback**)  
 **Baseline:** `d409c25` (G3 close-out)  
 **Primary target:** `mxl-files/f-chopin-etude-in-e-major-op10-no3-tristesse.mxl` (gitignored; never bundled)
 
-> **Scope:** Full-score MusicXML → one validated `Song` (all 78 source measures) on **portrait A4** in both notation systems. **midGard** reads **vertically** (measures engraved horizontally, then rotated 90° CW; two equal columns; **four equal-height slots** per column). **Traditional** stays **horizontal**. Cross-bar tie graphics, general import UI, and permanent IndexedDB remain **deferred**.
+> **Scope:** Full-score MusicXML → one validated `Song` (all 78 source measures). **midGard** stays **portrait A4** (210×297 mm), reading **vertically** (measures engraved horizontally, then rotated 90° CW; two equal columns; **four equal-height slots** per column). **Traditional** is **landscape A4** (297×210 mm), horizontal systems, and **shares midGard’s page measure ranges**. Cross-bar tie graphics, general import UI, and permanent IndexedDB remain **deferred**.
 
 ---
 
@@ -18,20 +18,22 @@ Complete Étude loads by default in the normal midGard tab (dev). Both views eng
 
 | System | Reading | Page structure |
 |--------|---------|----------------|
-| **midGard** | Musical time **top → bottom** (90° CW per measure) | Two equal columns; **4 slots/column**; title slots on page-1 left only; side meta 90° CW |
-| **Traditional** | Left → right (unchanged) | Width-packed rows; top meta |
+| **midGard** | Musical time **top → bottom** (90° CW per measure) | Portrait A4; two equal columns; **4 slots/column**; title slots on page-1 left only; side meta 90° CW |
+| **Traditional** | Left → right across each system, then the next system down | Landscape A4; **same measure IDs per page as midGard**; width/height-packed rows at **100%**; out-of-flow meta |
 
-### Page counts by Title space (live)
+### Page-break rule (synced stacks)
 
-| Title space | Page-1 left | Page-1 right | midGard pages |
-|------------:|-------------|--------------|--------------:|
-| **0** | M0–M3 | M4–M7 | **10** |
-| **1** | T + M0–M2 | M3–M6 | **10** |
-| **2** (default) | T×2 + M0–M1 | M2–M5 | **10** |
-| **3** | T×3 + M0 | M1–M4 | **11** |
-| **4** | T×4 (no music) | M0–M3 | **11** |
+**midGard is the page-break authority.** After packing midGard vertical pages (including Title space on page 1), each traditional page receives exactly that page’s ordered measure list (left column then right). Changing Title space rebuilds **both** stacks from the new live ranges. Ranges are derived from the layout — **not** hardcoded for the Étude. No special packing rules for pages 5–7.
 
-Traditional: **16** pages (unchanged).
+### Page counts by Title space (live — both stacks identical)
+
+| Title space | Page 1 | Page 2 | Final page | Pages |
+|------------:|--------|--------|------------|------:|
+| **0** | M0–M7 | M8–M15 | M72–M77 | **10** |
+| **2** (default) | M0–M5 | M6–M13 | M70–M77 | **10** |
+| **4** | M0–M3 | M4–M11 | M76–M77 | **11** |
+
+All **78** measures appear once in each view. Title-space column detail (left/right blanks) is unchanged from §2.
 
 ---
 
@@ -51,13 +53,14 @@ Traditional: **16** pages (unchanged).
 
 | Piece | Detail |
 |-------|--------|
-| Page | Portrait A4 **210×297 mm** |
+| midGard page | Portrait A4 **210×297 mm** |
+| Traditional page | Landscape A4 **297×210 mm** |
 | midGard margins | Top/bottom **5 mm**; sides **12 mm** |
+| Traditional margins | **12 mm** all sides |
 | Slots/column | **`MIDGARD_SLOTS_PER_COLUMN = 4`** |
 | Slot height | `floor(bodyH / 4)` = **270 px** |
 | Joins | Gap **0**; shaded margins (`MIDGARD_MARGIN_WIDTH = 6`) |
-| Side meta | Far-left, 90° CW |
-| Traditional | Unchanged |
+| Side meta | Far-left, 90° CW (midGard); out-of-flow (traditional) |
 
 ### Measured regular column (live)
 
@@ -121,8 +124,9 @@ Traditional: **16** pages (unchanged).
 | M0 full-slot staff to seam (title space 2) | **Pass** (SVG/lines/bands width 270) |
 | Pickup right-aligned, duration 1/8, near bottom after rotation | **Pass** (heads x=193.5) |
 | Shaded seam + glyph clearance (edge pad 12) | **Pass** |
-| 78 measures in order | **Pass** |
-| Traditional unchanged (16 pages) | **Pass** |
+| 78 measures in order (both editions) | **Pass** |
+| Traditional synced to midGard ranges (Title space 0 / 2 / 4) | **Pass** |
+| midGard portrait 210×297; traditional landscape 297×210 (screen) | **Pass** |
 | G2 / G3 | **75/0** / **79/0** |
 | `tsc` + production build | **Pass** |
 
@@ -134,7 +138,7 @@ Pitch-axis overflows vs column width still reported / clipped. Column-width revi
 
 ---
 
-## 7. Colored noteheads ON refinements (this pass)
+## 7. Colored noteheads ON refinements
 
 Quiet fingering-colored heads on the Special Staff (Étude; Title space 2). Classic **OFF**, traditional engraving, true-time UPQ, and the four-slot A4 layout are unchanged.
 
@@ -149,9 +153,7 @@ Quiet fingering-colored heads on the Special Staff (Étude; Title space 2). Clas
 
 ### M0 pickup regression (B3 `r0-0-0`, finger 2 → `#B6DDFE`)
 
-The inward-rim overlay used a `<clipPath>` under SVG `<defs>`. The clip glyph did **not** inherit Bravura `font-size` from the stave subtree (M0 often omits an explicit `font-size` on the head `<text>`). Clip computed ≈ **13.33px** vs head **40px** → clip bbox ≈ **3.94** wide vs base **11.81** → the light-blue center was clipped away and the opaque black base read as a solid head even though `fill="#B6DDFE"` was present.
-
-**Fix:** `stampExplicitTextFont` copies computed font-size / family (and non-default style/weight) onto the clip clone — shared by every Special Staff rim head. Combined with inset **1.25**, the finger-2 center reads at A4 size.
+The inward-rim overlay used a `<clipPath>` under SVG `<defs>`. The clip glyph did **not** inherit Bravura `font-size` from the stave subtree. **Fix:** `stampExplicitTextFont` copies computed font-size / family onto the clip clone.
 
 ### Verification
 
@@ -159,18 +161,82 @@ The inward-rim overlay used a `<clipPath>` under SVG `<defs>`. The clip glyph di
 |-------|--------|
 | Screen: M0 center visibly `#B6DDFE`; clip font 40px; clip bbox matches base | **Pass** |
 | Screen: gray stems/beams `#595959`; outer footprint unchanged | **Pass** |
-| Screen: ON ledgers past outer rim (center + pair); min same-Y gap ≈ **35.19** (no new overlaps) | **Pass** |
+| Screen: ON ledgers past outer rim; min same-Y gap ≈ **35.19** | **Pass** |
 | Toggle OFF → ledger length **17.813**; traditional engraving untouched | **Pass** |
-| `Emulation.setEmulatedMedia("print")`: M0 blue + ON ledger length held | **Pass** |
-| Physical A4 print | **Open** — not yet checked on paper |
+| Physical A4 print | **Open** (print-media CSS checked; no PDF dialog) |
 | Comparison crops | Kept **local only** (`agent-tools/verify-crops/`; not for commit) |
 
 ---
 
-## 8. Remaining / deferred
+## 8. Traditional visual-ink + 100% fit (prior pass)
 
-- Column widths for wide passages (pitch-axis clipping)
+**Policy:** midGard ranges stay authoritative. Traditional notehead size / staff-line spacing / VexFlow scale stay fixed. **No per-page CSS scale.** Measures are never moved to another page to hide a shortfall.
+
+### 8a–8c. Visual-ink diagnosis and fix
+
+Bravura `<text>` `getBBox()` returns the font em-box (~160 px at 40 px), not painted ink. `measureSvgVisualInkBounds` + Bravura glyph ink tables trim viewBoxes; row align still shares one vertical frame per row. CSS row gap remains **`TRADITIONAL_A4_ROW_GAP_PX = 8`**; ink margin **`TRADITIONAL_A4_INK_MARGIN_PX = 4`**.
+
+---
+
+## 9. Traditional landscape A4 + CSS Grid + fit-scale fallback (this pass)
+
+### 9a. Geometry and packing
+
+| Piece | Detail |
+|-------|--------|
+| Page box | **297 × 210 mm** (screen + print) |
+| Page padding | **Top/bottom 0**; left/right **12 mm** (far-right rotated label) |
+| Body | CSS Grid — one track per system shell; base **gap 0** |
+| Available body H | Full landscape height − 2 px border ≈ **792 px** |
+| Printable width | ≈ **1032 px** |
+| Surplus | `align-content: space-evenly` after the music fits (100% or scaled) |
+| Authority | midGard page ranges; Title space rebuilds both stacks |
+| midGard | Portrait layout/scale unchanged |
+
+### 9b. Fit fallback order (any Song / any page)
+
+1. Take the ordered midGard page range; pack complete horizontal systems; tight SVG bounds; try **100%** with gap **0**.
+2. If it fits → keep **100%**; `space-evenly` for surplus.
+3. If it still overflows → smallest uniform scale `min(1, availW/reqW, availH/reqH)` with **`TRADITIONAL_A4_FIT_EDGE_CLEARANCE_PX = 4`** on each edge. Scale all systems together in both axes. A4 page + rotated label stay full size.
+4. Reserve scaled footprint via `.a4-traditional-system-shell` sized to `unscaled × scale` (inner `transform: scale(s)`); do **not** leave an unscaled layout box. Remaining space → `space-evenly`.
+5. Scales **&lt; 0.95** (`TRADITIONAL_A4_SUBSTANTIAL_SCALE_BELOW`) are reported for review. No hardcoded song IDs, page numbers, or scale %.
+
+### 9c. Live scales — Title space 2 (default)
+
+| Page | Range | Fit scale | Unscaled req H | Notes |
+|-----:|-------|----------:|---------------:|-------|
+| 1–5, 7–10 | (synced) | **100%** | fits | space-evenly |
+| **6** | **M38–M45** | **91.55%** (~92%) | **856** → scaled **784** | shell stack 784; overflow bottom **0**; space-evenly shares ≈2 px |
+
+Verification case matches the prior shortfall math: (792 − 2×4) / 856 ≈ **0.916**.
+
+### 9d. Title space reflow (fallback follows overflow, not page #)
+
+| Title space | Scaled page(s) | Range | Scale | 78/78 + ranges match |
+|------------:|----------------|-------|------:|:--------------------:|
+| **0** | P6 | M40–M47 | **85.3%** | Pass |
+| **2** | P6 | M38–M45 | **91.6%** | Pass |
+| **4** | **P7** (not P6) | M44–M51 | **90.8%** | Pass |
+
+### 9e. Print
+
+Checked with CDP print-media emulation + `data-print-notation` (not OS print dialog / physical PDF):
+
+| Check | Result |
+|-------|--------|
+| Traditional print | Landscape A4; P6 transform scale ≈0.916 retained; midGard column hidden |
+| midGard print | Portrait A4; traditional column hidden |
+| Diagnostic backgrounds | Cleared in print |
+| Page label | Absolute, far-right, full size |
+| Physical printer margins / generated PDF | **Not measured** |
+
+---
+
+## 10. Remaining / deferred
+
+- Column widths for wide midGard passages (pitch-axis clipping)
 - Upright title + composer ink inside title slots
 - Cross-bar tie/slur graphics; general import UI; IndexedDB permanence
 - Grace lane; dense same-onset stem/beam polish without moving time
-- Physical A4 print check for Colored noteheads ON (gray stems, inward rim, M0 blue, extended ledgers)
+- Physical PDF / print-dialog check (hardware margins vs CSS)
+- Optional: revisit midGard packing if substantial traditional scales become common

@@ -5,6 +5,7 @@
 import { Renderer } from './renderer';
 import type { RenderContext } from './rendercontext';
 import type { SVGContext } from './svgcontext';
+import { measureSvgVisualInkBounds } from './svgInkBounds';
 
 export interface MeasureHostOptions {
   /** Parent element that will contain the measure DIV. */
@@ -84,16 +85,15 @@ export class MeasureHost {
   }
 
   /**
-   * Grow the SVG so its viewBox fully contains all current ink (getBBox),
-   * including negative coordinates (fingerings, expressions, strokes, ossia).
+   * Grow the SVG so its viewBox fully contains visible musical ink
+   * (paths + Bravura glyph ink tables — not font em-boxes), including
+   * negative coordinates (fingerings, expressions, strokes, ossia).
    * Pixel size maps 1:1 to the viewBox span — music is never scaled down.
    */
   fitToContent(marginPx: number = 2): FitToContentResult {
     const svg = this.getSvg();
-    let bb: DOMRect;
-    try {
-      bb = svg.getBBox();
-    } catch {
+    const bb = measureSvgVisualInkBounds(svg);
+    if (!bb) {
       return {
         width: this.width,
         height: this.height,

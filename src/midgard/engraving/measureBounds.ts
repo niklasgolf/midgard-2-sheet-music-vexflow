@@ -4,14 +4,17 @@
  * Architectural rule: every measure SVG must be large enough to contain all of its
  * own musical graphics (staff, notes, modifiers, expressions, ossia, …).
  * Size the SVG from real ink bounds — never clip or shrink the music to fit.
+ *
+ * Bravura `<text>` em-boxes are replaced with glyph ink tables so transparent
+ * font metrics do not inflate viewBoxes / inter-system gaps.
  */
 
-export interface SvgContentBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import {
+  measureSvgVisualInkBounds,
+  type SvgInkBounds,
+} from '../engine/svgInkBounds';
+
+export type SvgContentBounds = SvgInkBounds;
 
 export interface MeasureBoundsCheck {
   ok: boolean;
@@ -24,17 +27,12 @@ export interface MeasureBoundsCheck {
 
 const EPS = 0.75; // sub-pixel / anti-alias tolerance
 
-/** True graphical ink of an SVG root (includes transformed groups such as ossia). */
+/**
+ * Visible musical ink of an SVG root (paths + Bravura glyph ink; no em-box padding,
+ * no opacity-0 / white background placeholders).
+ */
 export function measureSvgContentBounds(svg: SVGSVGElement): SvgContentBounds | null {
-  try {
-    const bb = svg.getBBox();
-    if (!Number.isFinite(bb.width) || !Number.isFinite(bb.height)) return null;
-    // Empty drawing
-    if (bb.width === 0 && bb.height === 0) return null;
-    return { x: bb.x, y: bb.y, width: bb.width, height: bb.height };
-  } catch {
-    return null;
-  }
+  return measureSvgVisualInkBounds(svg);
 }
 
 export function readSvgViewBox(svg: SVGSVGElement): SvgContentBounds {

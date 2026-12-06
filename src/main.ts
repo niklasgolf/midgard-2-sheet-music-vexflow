@@ -687,6 +687,37 @@ async function renderSong(
         ? `ok: traditional A4 measures appear once in source order (0–${maxOrdinary})`
         : `fail: traditional A4 order mismatch`
     );
+    const midPageIds = [...workspace.querySelectorAll('.a4-page-column--midgard .a4-page')].map(
+      (page) => {
+        const ids: number[] = [];
+        for (const side of ['left', 'right'] as const) {
+          const col = page.querySelector(`.a4-midgard-reading-column--${side}`);
+          if (!col) continue;
+          for (const slot of col.querySelectorAll('.a4-midgard-rotate-slot[data-measure]')) {
+            ids.push(Number((slot as HTMLElement).dataset.measure));
+          }
+        }
+        return ids;
+      }
+    );
+    const tradPageIds = [...workspace.querySelectorAll('.a4-page-column--traditional .a4-page')].map(
+      (page) =>
+        [...page.querySelectorAll('.measure[data-measure]')].map((el) =>
+          Number((el as HTMLElement).dataset.measure)
+        )
+    );
+    const pagesSynced =
+      midPages === tradPages &&
+      midPageIds.length === tradPageIds.length &&
+      midPageIds.every(
+        (ids, i) =>
+          ids.length === tradPageIds[i]!.length && ids.every((n, j) => n === tradPageIds[i]![j])
+      );
+    results.push(
+      pagesSynced
+        ? `ok: traditional A4 pages synced to midGard ranges (${midPages} pages; midGard is page-break authority)`
+        : `fail: traditional/midGard page ranges diverge (mid=${midPages} trad=${tradPages})`
+    );
   } else {
     const expectedActiveRows = activeMeasureRows(
       song.header.measureRows,
