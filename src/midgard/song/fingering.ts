@@ -372,6 +372,7 @@ export function mergeImportedSongPreservingUserFingers(
     ...next.header,
     id: existing.header.id,
     createdAt: existing.header.createdAt,
+    midgardEngraving: existing.header.midgardEngraving ?? imported.header.midgardEngraving,
     extras: {
       ...(imported.header.extras ?? {}),
       // Preserve seed / migration markers so we never re-seed cleared choices.

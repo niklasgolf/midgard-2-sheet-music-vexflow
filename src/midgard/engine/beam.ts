@@ -111,7 +111,7 @@ export class Beam extends Element {
   postFormatted: boolean;
   slope: number = 0;
 
-  private readonly _stemDirection: number;
+  private _stemDirection: number;
   private readonly _ticks: number;
 
   protected override yShift: number = 0;
@@ -135,6 +135,16 @@ export class Beam extends Element {
   /** Get the direction of the beam */
   getStemDirection(): number {
     return this._stemDirection;
+  }
+
+  /** Apply an explicit direction to this beam and every member stem. */
+  setStemDirection(direction: typeof Stem.UP | typeof Stem.DOWN): void {
+    this.resetLayout();
+    this._stemDirection = direction;
+    for (const note of this.notes) {
+      note.setStemDirection(direction, false);
+      note.setBeam(this);
+    }
   }
 
   /**

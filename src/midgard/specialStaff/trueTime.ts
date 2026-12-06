@@ -12,7 +12,7 @@
  */
 
 import type { FormatterOptions } from '../engine';
-import type { Note } from '../engine';
+import { GraceNoteGroup, isStaveNote, Modifier, type Note } from '../engine';
 import { Fraction } from '../engine/fraction';
 import { Tables } from '../engine/tables';
 import {
@@ -104,6 +104,21 @@ export function midgardOrdinaryHostWidth(durationQuarters: number): number {
 /** Frozen absolute X per note — survives TickContext mutations during draw/beams. */
 const absXByNote = new WeakMap<object, number>();
 
+/** Place the group immediately before its timing anchor, without moving the timed host. */
+function anchorGraceNotes(children: readonly Note[], anchor: number, leftLimit: number): void {
+  const pitched = children.filter(isStaveNote);
+  if (!pitched.length) return;
+  const width = pitched.reduce((sum, grace) => sum + grace.getGlyphWidth(), 0);
+  const gap = Math.max(0, Math.min(4, (anchor - leftLimit - width) / pitched.length));
+  let right = anchor - gap;
+  for (const grace of pitched.reverse()) {
+    const tick = grace.getTickContext();
+    const left = right - grace.getGlyphWidth();
+    tick.setXOffset(tick.getXOffset() + left - grace.getNoteHeadBeginX());
+    right = left - gap;
+  }
+}
+
 /**
  * Snap attacks to true time and freeze getAbsoluteX / getNoteHeadBeginX to that
  * value so later Formatter/Beam passes cannot move heads on the time axis.
@@ -193,6 +208,14 @@ export function applyMidgardTrueTimeAnchors(
         sn.getNoteHeadBeginX = function midgardFrozenHeadX() {
           return absXByNote.get(this) ?? abs;
         };
+      }
+
+      for (const modifier of note.getModifiers()) {
+        if (!(modifier instanceof GraceNoteGroup)) continue;
+        const after = modifier.getPosition() === Modifier.Position.RIGHT;
+        const anchor = after ? abs + note.getTicks().value() / ticksPerQuarter * upq : abs;
+        const leftLimit = after && isStaveNote(note) ? abs + note.getGlyphWidth() : 1;
+        modifier.setGracePositioner((children) => anchorGraceNotes(children, anchor, leftLimit));
       }
 
       const heads = sn.noteHeads ?? sn._noteHeads ?? [];

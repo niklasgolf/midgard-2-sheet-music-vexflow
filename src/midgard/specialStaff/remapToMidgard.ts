@@ -5,6 +5,7 @@
 import {
   Category,
   GhostNote,
+  GraceNoteGroup,
   isStaveNote,
   Stem,
   type StemmableNote,
@@ -103,6 +104,15 @@ export function remapNoteToMidgard(
   stripAccidentals(note);
   tagSpecialStaffHand(note, hand);
   installMidgardLedgerDrawing(note, layout.yOffset);
+  for (const modifier of note.getModifiers()) {
+    if (!(modifier instanceof GraceNoteGroup)) continue;
+    modifier.setSlurVisible(false);
+    for (const grace of modifier.getGraceNotes()) {
+      if (!isStaveNote(grace)) continue;
+      remapNoteToMidgard(grace, hand, layout, occupiedYs);
+      if (hand === 'left') forceLeftHandStemsDown([grace]);
+    }
+  }
 }
 
 /** Remap RH then LH so rests see already-placed pitched note Ys. */

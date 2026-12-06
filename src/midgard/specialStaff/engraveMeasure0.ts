@@ -25,7 +25,7 @@ import type { MeasureContext } from '../engraving/context';
 import { makeVoiceFromSpec } from '../engraving/ordinaryMeasure';
 import { collectNoteById } from '../engraving/noteIds';
 import { applyPreFormatAttachments, type MeasureDecorationContext } from '../engraving/applyDecorations';
-import type { SerializableCompositionSpec, SerializableMeasureSpec } from '../song/types';
+import type { GraceGroupSpec, SerializableCompositionSpec, SerializableMeasureSpec } from '../song/types';
 import {
   MIDI_F3,
   MIDI_G4,
@@ -84,6 +84,7 @@ export interface EngraveMidgardMeasure0Options {
   forcedWidth?: number;
   /** Optional full composition — used only to read fingering noteAttachments. */
   composition?: SerializableCompositionSpec;
+  graceOverrides?: ReadonlyMap<string, GraceGroupSpec | null>;
 }
 
 export interface EngraveMidgardMeasure0Result {
@@ -354,7 +355,8 @@ export function engraveMidgardMeasure0(
       v,
       options.context.trebleClef,
       options.context.timeSignature,
-      voiceTime
+      voiceTime,
+      options.graceOverrides
     )
   );
   const lhBuilt = bassMeasure.voices.map((v) =>
@@ -364,7 +366,8 @@ export function engraveMidgardMeasure0(
       midgardLeftHandVoiceSpec(v),
       options.context.bassClef,
       options.context.timeSignature,
-      voiceTime
+      voiceTime,
+      options.graceOverrides
     )
   );
 

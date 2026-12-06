@@ -67,7 +67,7 @@ export class GraceNoteGroup extends Modifier {
 
   protected readonly voice: Voice;
   protected readonly graceNotes: StemmableNote[];
-  protected readonly showSlur?: boolean;
+  protected showSlur?: boolean;
 
   protected preFormatted: boolean = false;
   protected formatter?: Formatter;
@@ -170,6 +170,19 @@ export class GraceNoteGroup extends Modifier {
     return this.graceNotes;
   }
 
+  private positionGraceChildren?: (children: readonly Note[], host: Note) => void;
+
+  /** Toggle the visual slur without changing the grace notes or their timing. */
+  setSlurVisible(visible: boolean): void {
+    this.showSlur = visible;
+    if (!visible) this.slur = undefined;
+  }
+
+  /** Optional placement policy before beams and slurs resolve their endpoints. */
+  setGracePositioner(positioner: (children: readonly Note[], host: Note) => void): void {
+    this.positionGraceChildren = positioner;
+  }
+
   /** Position grace notes after the parent has been formatted and assigned a stave. */
   private positionGraceNotes(): void {
     const note = this.checkAttachedNote();
@@ -188,6 +201,7 @@ export class GraceNoteGroup extends Modifier {
         );
       }
     }
+    this.positionGraceChildren?.(this.graceNotes, note);
     this.beams.forEach((beam) => beam.postFormat());
   }
 

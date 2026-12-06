@@ -10,6 +10,7 @@ import {
   GraceNoteGroup,
   Glyphs,
   Stem,
+  isGraceNote,
   isStaveNote,
   type StemmableNote,
 } from '../engine';
@@ -159,7 +160,7 @@ function resolveFinger(
 ): string | undefined {
   const fromMod = fingerFromModifiers(note, headIndex);
   if (fromMod) return fromMod;
-  const noteId = normalizeNoteId(note.getAttribute('id') as string | undefined);
+  const noteId = normalizeNoteId(note.getAttribute('data-song-grace-id') ?? note.getAttribute('id'));
   const headCount = isStaveNote(note) ? note.keys.length : 1;
   return fingerFromLookup(lookup, noteId, headIndex, headCount);
 }
@@ -199,12 +200,7 @@ function tagMidgardHand(note: StemmableNote, hand: SpecialStaffHand): void {
   tagLeftwardRightHand(note, fades);
   if (stem) tagLeftwardRightHand(stem, fades);
 
-  for (const modifier of note.getModifiers()) {
-    if (!(modifier instanceof GraceNoteGroup)) continue;
-    for (const grace of modifier.getGraceNotes()) {
-      if (isStaveNote(grace)) tagMidgardHand(grace, hand);
-    }
-  }
+  if (isGraceNote(note)) note.addClass('midgard-grace-note');
 
   const beam = note.getBeam();
   if (!beam) return;
@@ -286,6 +282,14 @@ function colorHandNotesColored(
       // Fill = fingering color; stroke left for polish to draw the tight black rim.
       note.setKeyStyle(i, { fillStyle: fill, strokeStyle: fill });
       head.setAttribute('data-midgard-finger-fill', fill);
+      if (isGraceNote(note)) {
+        // Grace heads have no printed fingering modifier for the SVG polish to read.
+        for (const digit of ['1', '2', '3', '4', '5']) {
+          const cls = `midgard-grace-finger-${digit}`;
+          if (digit === finger) head.addClass(cls);
+          else head.removeClass(cls);
+        }
+      }
       if (finger) head.setAttribute('data-midgard-finger', finger);
       else head.setAttribute('data-midgard-finger', '');
     }
@@ -356,10 +360,19 @@ export function colorHandNotes(
   hand: SpecialStaffHand,
   lookup?: MidgardFingeringLookup
 ): void {
+  const allNotes = [...notes];
+  for (const note of notes) {
+    if (isMidgardOmittedHold(note)) continue;
+    for (const modifier of note.getModifiers()) {
+      if (modifier instanceof GraceNoteGroup) {
+        allNotes.push(...modifier.getGraceNotes().filter(isStaveNote));
+      }
+    }
+  }
   if (isColoredFingeringDisplay()) {
-    colorHandNotesColored(notes, hand, lookup);
+    colorHandNotesColored(allNotes, hand, lookup);
   } else {
-    colorHandNotesNumbers(notes, hand);
+    colorHandNotesNumbers(allNotes, hand);
   }
 }
 
@@ -438,7 +451,7 @@ function stampExplicitTextFont(source: SVGTextElement, target: SVGTextElement): 
  * Outer silhouette unchanged (stroke width OUTLINE_WIDTH); thicker black rim
  * only inside the glyph via a clipped 2× inset stroke under the finger/white fill.
  */
-function applyInwardNoteheadRim(text: SVGTextElement, centerFill: string): void {
+function applyInwardNoteheadRim(text: SVGTextElement, centerFill: string, scale: number): void {
   const group = text.parentElement;
   if (!group) return;
   const svg = text.ownerSVGElement;
@@ -475,7 +488,7 @@ function applyInwardNoteheadRim(text: SVGTextElement, centerFill: string): void 
   // Base: black fill + existing outer stroke → footprint edge stays put.
   text.setAttribute('fill', MIDGARD_NOTEHEAD_OUTLINE);
   text.setAttribute('stroke', MIDGARD_NOTEHEAD_OUTLINE);
-  text.setAttribute('stroke-width', String(MIDGARD_NOTEHEAD_OUTLINE_WIDTH));
+  text.setAttribute('stroke-width', String(MIDGARD_NOTEHEAD_OUTLINE_WIDTH * scale));
   text.setAttribute('paint-order', 'stroke fill');
   text.setAttribute('stroke-linejoin', 'round');
   text.setAttribute('stroke-linecap', 'round');
@@ -490,7 +503,7 @@ function applyInwardNoteheadRim(text: SVGTextElement, centerFill: string): void 
   overlay.setAttribute('data-midgard-rim-overlay', '1');
   overlay.setAttribute('fill', centerFill);
   overlay.setAttribute('stroke', MIDGARD_NOTEHEAD_OUTLINE);
-  overlay.setAttribute('stroke-width', String(MIDGARD_NOTEHEAD_INSET_RIM * 2));
+  overlay.setAttribute('stroke-width', String(MIDGARD_NOTEHEAD_INSET_RIM * 2 * scale));
   overlay.setAttribute('paint-order', 'stroke fill');
   overlay.setAttribute('stroke-linejoin', 'round');
   overlay.setAttribute('stroke-linecap', 'round');
@@ -512,6 +525,8 @@ function resolveMidgardStemInk(el: Element): string {
   if (tagged === 'left' || tagged === 'right') return midgardStemBeamInk(tagged);
 
   const staveNote = el.closest('g.vf-stavenote');
+  if (staveNote?.classList.contains('midgard-hand-left')) return MIDGARD_STEM_BEAM_INK_LEFT;
+  if (staveNote?.classList.contains('midgard-hand-right')) return MIDGARD_STEM_BEAM_INK_RIGHT;
   const id = staveNote?.id ?? '';
   // Stable Song ids: vf-r1-0-0 (right) / vf-l1-0-0 (left).
   if (/^vf-l/i.test(id)) return MIDGARD_STEM_BEAM_INK_LEFT;
@@ -606,19 +621,35 @@ function orderMidgardHandLayers(svg: SVGSVGElement): void {
   }
 }
 
+/** Paint grace heads above their hand's beams, while keeping left-hand priority. */
+function raiseMidgardGraceHeads(svg: SVGSVGElement): void {
+  for (const grace of svg.querySelectorAll('g.midgard-grace-note')) {
+    const host = grace.parentElement?.closest('g.vf-stavenote');
+    const layer = host?.parentElement;
+    if (!layer) continue;
+    const firstLeft = grace.classList.contains('midgard-hand-right')
+      ? layer.querySelector(':scope > g.midgard-hand-left')
+      : null;
+    layer.insertBefore(grace, firstLeft);
+  }
+}
+
 /**
  * After SVG draw: colored modes get opaque pitched fills + inward black glyph rim
  * and hidden digits; all modes get hand-colored stems/beams/flags.
  * Skips rests (solid black, no rim).
  */
 export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
+  orderMidgardHandLayers(svg);
+  raiseMidgardGraceHeads(svg);
   if (isColoredFingeringDisplay()) {
     for (const group of svg.querySelectorAll('g.vf-notehead')) {
       const staveNote = group.closest('g.vf-stavenote');
       const digitEl = [...group.querySelectorAll('text')].find((t) =>
         /^[1-5]$/.test((t.textContent ?? '').trim())
       );
-      const digit = digitEl ? (digitEl.textContent ?? '').trim() : '';
+      const graceDigit = /\bmidgard-grace-finger-([1-5])\b/.exec(group.getAttribute('class') ?? '')?.[1];
+      const digit = graceDigit ?? digitEl?.textContent?.trim() ?? '';
       const fillFromDigit = digit ? midgardFingerFill(digit) : null;
 
       for (const text of [...group.querySelectorAll('text')]) {
@@ -659,12 +690,12 @@ export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
           }
         }
 
-        applyInwardNoteheadRim(text as SVGTextElement, centerFill);
+        const rimScale = staveNote?.classList.contains('midgard-grace-note') ? 0.6 : 1;
+        applyInwardNoteheadRim(text as SVGTextElement, centerFill, rimScale);
       }
     }
     hideMidgardFingeringDigits(svg);
   }
 
   polishMidgardStemBeamInk(svg);
-  orderMidgardHandLayers(svg);
 }

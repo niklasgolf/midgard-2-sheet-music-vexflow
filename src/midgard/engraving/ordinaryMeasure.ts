@@ -4,7 +4,7 @@
  * Applies intra-measure decorations from the Song composition (attachments / spans / ossia).
  */
 
-import { Accidental, Factory, Fraction, MeasureHost, Stem, isStaveNote } from '../engine';
+import { Accidental, Factory, Fraction, GraceNoteGroup, MeasureHost, Modifier, Stem, isStaveNote } from '../engine';
 import type { Note, Stave, StemmableNote, SVGContext, Tickable, Voice } from '../engine';
 import type {
   EasyScoreStaffState,
@@ -149,25 +149,30 @@ function buildNotesFromContent(
       const struct = { ...item.note, clef: item.note.clef ?? activeClef };
       const n = score.make.note(struct as Parameters<Score['make']['note']>[0]);
       if (item.id) n.setAttribute('id', item.id);
-      if (item.grace) {
-        const graceNotes = item.grace.notes.map((g) =>
-          score.make.graceNote({
-            keys: [...g.keys],
-            duration: g.duration,
-            slash: g.slash ?? true,
-            clef: g.clef ?? activeClef,
-          })
-        );
-        const group = score.make.graceNoteGroup({ notes: graceNotes, slur: item.grace.slur ?? true });
-        if (item.grace.beam) group.beamNotes();
-        n.addModifier(group);
-      }
+      if (item.grace) attachGraceGroup(score, n, item.grace, activeClef);
       notes.push(n);
       items.push(n);
       continue;
     }
   }
   return { notes, items };
+}
+
+function attachGraceGroup(score: Score, note: Note, spec: GraceGroupSpec, clef: string): void {
+  const graceNotes = spec.notes.map((g) => {
+    const graceNote = score.make.graceNote({
+      keys: [...g.keys],
+      duration: g.duration,
+      slash: g.slash ?? true,
+      clef: g.clef ?? clef,
+    });
+    if (g.id) graceNote.setAttribute('data-song-grace-id', g.id);
+    return graceNote;
+  });
+  const group = score.make.graceNoteGroup({ notes: graceNotes, slur: spec.slur ?? true });
+  if (spec.side === 'after') group.setPosition(Modifier.Position.RIGHT);
+  if (spec.beam) group.beamNotes();
+  note.addModifier(group);
 }
 
 /** Auto-beam groups from the displayed meter (e.g. 2/4 → 1/4, 6/8 → 3/8). */
@@ -190,13 +195,26 @@ export function makeVoiceFromSpec(
   spec: SerializableVoiceSpec,
   clef: string,
   timeSignature: string,
-  voiceTime: string = timeSignature
+  voiceTime: string = timeSignature,
+  graceOverrides?: ReadonlyMap<string, GraceGroupSpec | null>
 ) {
   const stem = spec.stem ?? 'auto';
   const built =
     typeof spec.notes === 'string'
       ? buildNotesFromString(score, factory, spec.notes, clef, stem)
       : buildNotesFromContent(score, factory, spec.notes, clef, stem);
+
+  if (graceOverrides?.size) {
+    for (const note of built.notes) {
+      const replacement = graceOverrides.get(note.getAttribute('id'));
+      if (replacement === undefined) continue;
+      const modifiers = note.getModifiers();
+      for (let i = modifiers.length - 1; i >= 0; i--) {
+        if (modifiers[i] instanceof GraceNoteGroup) modifiers.splice(i, 1);
+      }
+      if (replacement) attachGraceGroup(score, note, replacement, clef);
+    }
+  }
 
   // Tuplets must be attached before the voice is created so tick multipliers apply
   // (VF EasyScore: create tuplets before inserting notes into a voice).

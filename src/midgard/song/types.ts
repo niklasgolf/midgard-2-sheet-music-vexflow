@@ -3,6 +3,15 @@
  * Music is a JSON-safe projection of VexFlow 5.11.0 EasyScoreCompositionSpec.
  */
 
+/** Playing-copy choices used only by the midGard renderer. */
+export interface MidgardEngravingOverrides {
+  gracePlacements?: readonly {
+    graceNoteIds: readonly string[];
+    beforeNoteId: string;
+  }[];
+  leftwardBeamStarts?: readonly string[];
+}
+
 /** Catalogue / library metadata — entirely midGard-owned. */
 export interface SongHeader {
   /** Document / storage schema evolution. */
@@ -27,6 +36,7 @@ export interface SongHeader {
    * Example Ballade page 1: [[0..6],[7..12],[13..16],[17..20],[21..24]].
    */
   measureRows: number[][];
+  midgardEngraving?: MidgardEngravingOverrides;
   extras?: Record<string, unknown>;
 }
 

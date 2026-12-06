@@ -7,6 +7,7 @@ import {
   Category,
   Factory,
   MeasureHost,
+  Stem,
   type Note,
   type SVGContext,
   type Voice,
@@ -23,6 +24,7 @@ import {
   type MeasureDecorationContext,
 } from '../engraving/applyDecorations';
 import type {
+  GraceGroupSpec,
   SerializableCompositionSpec,
   SerializableMeasureSpec,
 } from '../song/types';
@@ -71,8 +73,11 @@ export interface EngraveMidgardOrdinaryOptions {
   trebleMeasure: SerializableMeasureSpec;
   bassMeasure: SerializableMeasureSpec;
   composition?: SerializableCompositionSpec;
+  graceOverrides?: ReadonlyMap<string, GraceGroupSpec | null>;
   /** When false, skip text placement (row orchestrator may run it later). Default true. */
   placeText?: boolean;
+  /** Beam starts selected in the playing-copy data. */
+  leftwardBeamStarts?: ReadonlySet<string>;
   /** Staff group range / Y offset for this engraving pass. */
   layout?: StaffLayout;
   /**
@@ -165,7 +170,8 @@ export function engraveMidgardOrdinaryMeasure(
       v,
       options.context.trebleClef,
       options.context.timeSignature,
-      voiceTime
+      voiceTime,
+      options.graceOverrides
     )
   );
   const lhBuilt = options.bassMeasure.voices.map((v) =>
@@ -175,9 +181,18 @@ export function engraveMidgardOrdinaryMeasure(
       midgardLeftHandVoiceSpec(v),
       options.context.bassClef,
       options.context.timeSignature,
-      voiceTime
+      voiceTime,
+      options.graceOverrides
     )
   );
+
+  for (const { notes } of rhBuilt) {
+    for (const note of notes) {
+      if (!options.leftwardBeamStarts?.has(note.getAttribute('id'))) continue;
+      const beam = note.getBeam();
+      if (beam?.getNotes()[0] === note) beam.setStemDirection(Stem.DOWN);
+    }
+  }
 
   // Same hand + onset + sounding key: keep longer hold only (GhostNote keeps rhythm).
   const tieSpans = collectTieSpansForConsolidation(options.composition);

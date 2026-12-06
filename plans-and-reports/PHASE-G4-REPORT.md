@@ -6,7 +6,7 @@
 **Baseline:** `d409c25` (G3 close-out)  
 **Primary target:** `mxl-files/f-chopin-etude-in-e-major-op10-no3-tristesse.mxl` (gitignored; never bundled)
 
-> **Scope:** Full-score MusicXML → one validated `Song` (all 78 source measures). **midGard** stays **portrait A4** (210×297 mm), reading **vertically** (measures engraved horizontally, then rotated 90° CW; two equal columns; **four equal-height slots** per column). **Traditional** is **landscape A4** (297×210 mm), horizontal systems, and **shares midGard’s page measure ranges**. Cross-bar tie graphics, general import UI, and permanent IndexedDB remain **deferred**.
+> **Scope:** Full-score MusicXML → one validated `Song` (all 78 source measures). **midGard** stays **portrait A4** (210×297 mm), reading **vertically** (measures engraved horizontally, then rotated 90° CW; two equal columns; **four equal-height slots** per column). **Traditional** is **landscape A4** (297×210 mm), horizontal systems, and **shares midGard’s page measure ranges**. The local Étude loader persists personal fingerings and midGard engraving overrides in IndexedDB. General import UI remains deferred.
 
 ---
 
@@ -112,7 +112,7 @@ All **78** measures appear once in each view. Title-space column detail (left/ri
 
 ## 4. Full-score import (unchanged)
 
-78 measures; cross-bar curves deferred. MXL stays ignored / out of production bundle.
+78 measures. See §10 for cross-measure tie rendering. The MXL stays ignored and out of the production bundle.
 
 ---
 
@@ -232,11 +232,35 @@ Checked with CDP print-media emulation + `data-print-notation` (not OS print dia
 
 ---
 
-## 10. Remaining / deferred
+## 10. Grace notes, ties, and playing-copy overrides
+
+midGard places before-graces immediately ahead of their main note on the time
+axis and remaps them onto their chromatic pitch lanes. Grace heads use the
+same saved fingering source and palette as ordinary heads, with a thinner
+outline at grace size. The midGard view omits grace slurs. Cross-measure ties
+show held keys with two separate Light caramel half-curves, one per measure.
+The incoming head, stem, and its ledger lines use the same caramel ink.
+
+The optional Song header field `midgardEngraving` stores presentation choices
+by stable note ID. The local Étude loader seeds it from
+`etudeEngravingOverrides.json` when absent and preserves saved choices across
+MusicXML reimports. The renderer reads the overrides without rewriting the
+imported notes or personal fingerings.
+
+- M7 and M8 show the red A♯4 grace heads before their saffron G♯4 main notes.
+  Both M7 inner-voice beams and the first M8 inner-voice beam point left and
+  use the right-hand transparency rule.
+- The M20 grace group keeps its source IDs and fingerings. In midGard, its
+  red G♯4 and saffron F♯4 display just before the blue E4 at the start of M21.
+  The traditional edition keeps the source group attached to M20.
+- Visually checked the M7/M8 grace colors and the M20/M21 placement in Chrome.
+  The production build passed. Printed output of these changes is unverified.
+
+## 11. Remaining / deferred
 
 - Column widths for wide midGard passages (pitch-axis clipping)
 - Upright title + composer ink inside title slots
-- Cross-bar tie/slur graphics; general import UI; IndexedDB permanence
-- Grace lane; dense same-onset stem/beam polish without moving time
+- General import UI and an editor for saved midGard engraving overrides
+- Dense same-onset stem/beam polish without moving time
 - Physical PDF / print-dialog check (hardware margins vs CSS)
 - Optional: revisit midGard packing if substantial traditional scales become common

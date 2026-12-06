@@ -9,8 +9,9 @@ import {
   measurePairAt,
   compositionIndexForOrdinaryMeasure,
 } from '../engraving/fromComposition';
-import type { Song } from '../song/types';
+import type { GraceGroupSpec, Song } from '../song/types';
 import { drawMidgardTieHalves, indexMidgardTieHalves } from './crossMeasureTies';
+import { resolveMidgardGraceOverrides } from './playingCopy';
 import { engraveMidgardMeasure0 } from './engraveMeasure0';
 import { engraveMidgardOrdinaryMeasure } from './engraveMeasure1';
 import { isColoredNoteheadsOn } from './coloredNoteheadsMode';
@@ -105,11 +106,13 @@ function engraveRowWithLayout(
   parent: HTMLElement,
   layout: StaffLayout,
   measureNumbers: number[],
-  forcedWidths?: number[]
+  forcedWidths?: number[],
+  graceOverrides: ReadonlyMap<string, GraceGroupSpec | null> = resolveMidgardGraceOverrides(song)
 ): MidgardEngraveResult {
   const context = openingContextFromSong(song);
   const composition = song.music.composition;
   const tieHalves = indexMidgardTieHalves(composition);
+  const leftwardBeamStarts = new Set(song.header.midgardEngraving?.leftwardBeamStarts);
 
   const staging = document.createElement('div');
   staging.setAttribute('data-midgard-special-staging', '');
@@ -136,6 +139,7 @@ function engraveRowWithLayout(
               parent: staging,
               context,
               layout,
+              graceOverrides,
               trebleMeasure: pair.treble,
               bassMeasure: pair.bass,
               forcedWidth,
@@ -169,6 +173,8 @@ function engraveRowWithLayout(
           bassMeasure: pair.bass,
           composition,
           placeText: false,
+          leftwardBeamStarts,
+          graceOverrides,
           layout,
           forcedWidth,
         });
@@ -282,17 +288,19 @@ export function engraveMidgardSpecialStaffDual(
   fullParent: HTMLElement,
   minimizedParent: HTMLElement,
   measureNumbers: number[],
-  rowIndex = 0
+  rowIndex = 0,
+  graceOverrides: ReadonlyMap<string, GraceGroupSpec | null> = resolveMidgardGraceOverrides(song)
 ): DualMidgardEngraveResult {
   const minimizedLayout = minimizeStaffLayoutForRow(song, measureNumbers);
 
-  const full = engraveRowWithLayout(song, fullParent, FULL_STAFF_LAYOUT, measureNumbers);
+  const full = engraveRowWithLayout(song, fullParent, FULL_STAFF_LAYOUT, measureNumbers, undefined, graceOverrides);
   const minimized = engraveRowWithLayout(
     song,
     minimizedParent,
     minimizedLayout,
     measureNumbers,
-    full.widths
+    full.widths,
+    graceOverrides
   );
 
   const removedGroups: number[] = [];
@@ -326,6 +334,7 @@ export function engraveMidgardSpecialStaffAllRows(
     );
   }
 
+  const graceOverrides = resolveMidgardGraceOverrides(song);
   const rows: DualMidgardEngraveResult[] = [];
   const allConflicts: TextPlacementConflict[] = [];
 
@@ -336,7 +345,8 @@ export function engraveMidgardSpecialStaffAllRows(
       hosts.fullParent,
       hosts.minimizedParent,
       rowsPlan[i]!,
-      i
+      i,
+      graceOverrides
     );
     rows.push(dual);
     allConflicts.push(...dual.full.textConflicts, ...dual.minimized.textConflicts);
