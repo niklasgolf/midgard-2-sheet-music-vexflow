@@ -69,7 +69,7 @@ export const MIDGARD_FINGER_FILL: Readonly<Record<'1' | '2' | '3' | '4' | '5', s
  */
 export const CLASSIC_MIDGARD_FINGER_FILL: Readonly<Record<'1' | '2' | '3' | '4' | '5', string>> = {
   '1': '#757B83', // thumb — silver gray
-  '2': '#FFFFFF', // index — pure white (accepted same look as undecided)
+  '2': '#FFFFFF', // index — pure white
   '3': '#009FE3', // middle — brightest blue
   '4': '#FFB800', // ring — brightest saffron
   '5': '#EF3B36', // little — brightest scarlet
@@ -143,13 +143,15 @@ export function activeFingerFillPalette(): Readonly<Record<'1' | '2' | '3' | '4'
     : MIDGARD_FINGER_FILL;
 }
 
-/** Map a Song fingering digit to a fill; anything else → white (no guessing). */
+/** Map a Song fingering digit or an undecided head to the active palette. */
 export function midgardFingerFill(finger: string | null | undefined): string {
   const key = String(finger ?? '').trim();
   if (key === '1' || key === '2' || key === '3' || key === '4' || key === '5') {
     return activeFingerFillPalette()[key];
   }
-  return MIDGARD_UNDECIDED_FINGER_FILL;
+  return getFingeringDisplayMode() === 'classic-colors'
+    ? '#DCF59F'
+    : MIDGARD_UNDECIDED_FINGER_FILL;
 }
 
 /** True when a fill is musical/rest ink (classic hand colors, black, or legacy stem hues). */

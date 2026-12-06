@@ -27,7 +27,6 @@ import {
   MIDGARD_STEM_BEAM_INK_LEFT,
   MIDGARD_STEM_BEAM_INK_RIGHT,
   MIDGARD_STEM_COLORS,
-  MIDGARD_UNDECIDED_FINGER_FILL,
   isMidgardHandInkFill,
   midgardFingerFill,
   midgardStemBeamInk,
@@ -596,7 +595,7 @@ export function polishMidgardNoteheadOutlines(svg: SVGSVGElement): void {
             isMidgardHandInkFill(existing) ||
             existing === MIDGARD_NOTEHEAD_OUTLINE
           ) {
-            centerFill = MIDGARD_UNDECIDED_FINGER_FILL;
+            centerFill = midgardFingerFill(null);
           } else {
             centerFill = existing;
           }

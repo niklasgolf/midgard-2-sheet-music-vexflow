@@ -110,14 +110,14 @@ Traditional score stem/beam/flag ink is unchanged. Notehead palettes (New and Cl
 
 | Finger | Hex | Role |
 |--------|-----|------|
-| 0 | `#FFFFFF` | Undecided |
+| 0 | `#DCF59F` | Undecided — soft lime |
 | 1 | `#757B83` | Thumb — silver gray |
 | 2 | `#FFFFFF` | Index — pure white |
 | 3 | `#009FE3` | Middle — bright blue |
 | 4 | `#FFB800` | Ring — bright saffron |
 | 5 | `#EF3B36` | Little — scarlet |
 
-**Deliberate Classic white for 0 and 2:** comparison with the old printed score accepts that undecided and index look the same on screen. Song data keeps them distinct (`0` vs `2`).
+Classic colors uses soft lime for undecided notes and pure white for finger 2.
 
 ### Fingering source
 
@@ -143,7 +143,7 @@ Works with all three display modes.
 ### Browser (normal app, Étude)
 
 - Toolbar: Numbers / New colors / Classic colors + Original score / My choices
-- Classic + My choices — M1: E2 blue `#009FE3`, G#3 thumb gray (final `#757B83`), E4 scarlet `#EF3B36`; final melody chord saffron + scarlet; M0 finger-2 and M6 undecided both `#FFFFFF`
+- Classic + My choices — M1: E2 blue `#009FE3`, G#3 thumb gray (final `#757B83`), E4 scarlet `#EF3B36`; final melody chord saffron + scarlet; both M0 finger 2 and M6 undecided rendered white during this check, before the soft lime update
 - New colors — M0 pickup returns to light blue `#B6DDFE`; undecided stays white
 - Numbers — digits visible; uncolored heads
 - Source switch does not wipe IDB fingerings; Original score on Étude reads white where `originalFinger` is absent
@@ -181,10 +181,9 @@ Works with all three display modes.
 ## 6. Remaining limitations
 
 1. No on-score flower / click editor yet — player choices beyond the Étude seed require API or future UI.
-2. Classic colors: finger 2 and undecided share pure white visually.
-3. Étude MusicXML often has little/no `originalFinger`; Original score mode is white until edition digits exist.
-4. Alternates, substitutions, multi-finger marks unsupported.
-5. Cross-bar ties, general import UI, and related G4 deferred items unchanged.
+2. Étude MusicXML often has little/no `originalFinger`; Original score mode is white until edition digits exist.
+3. Alternates, substitutions, multi-finger marks unsupported.
+4. Cross-bar ties, general import UI, and related G4 deferred items unchanged.
 
 ## 7. Étude pages 2–10 backfill
 
