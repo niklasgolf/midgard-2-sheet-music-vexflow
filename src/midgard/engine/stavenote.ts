@@ -1205,13 +1205,15 @@ export class StaveNote extends StemmableNote {
     return this._noteHeads.slice();
   }
 
+  /** Optional staff-specific ledger positions in native stave-line coordinates. */
+  public ledgerLinesForHead?: (index: number) => readonly number[];
+
   /** Shared ledger segments after formatting, in renderer pixels. */
   getLedgerLines(): { x: number; y: number; width: number }[] {
     const lines: { x: number; y: number; width: number }[] = [];
     const stave = this.checkStave();
     const { strokePx } = this.renderOptions;
     if (this.isRest()) return lines;
-    const { highestLine, lowestLine } = this.getNoteHeadBounds(true);
     const addLedger = (line: number, heads: NoteHead[]) => {
       if (!heads.length) return;
       const left = Math.min(...heads.map((head) => head.getDisplacementX()));
@@ -1222,6 +1224,20 @@ export class StaveNote extends StemmableNote {
         width: right - left + 2 * strokePx,
       });
     };
+    const ledgerLinesForHead = this.ledgerLinesForHead;
+    if (ledgerLinesForHead) {
+      const byLine = new Map<number, NoteHead[]>();
+      this._noteHeads.forEach((head, index) => {
+        for (const line of ledgerLinesForHead(index)) {
+          const heads = byLine.get(line) ?? [];
+          heads.push(head);
+          byLine.set(line, heads);
+        }
+      });
+      for (const [line, heads] of byLine) addLedger(line, heads);
+      return lines;
+    }
+    const { highestLine, lowestLine } = this.getNoteHeadBounds(true);
     for (let line = 6; line <= highestLine; ++line)
       addLedger(
         line,

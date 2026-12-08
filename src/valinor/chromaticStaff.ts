@@ -1,10 +1,12 @@
 import { Category, GraceNoteGroup, isStaveNote, type Stave, type StaveNote } from '../midgard/engine';
 import type { EasyScoreComposition } from '../midgard/engine/easyscore/composition';
 import { MIDGARD_BLUE, MIDGARD_LINE, MIDGARD_PINK, MIDI_F3, MIDI_G4 } from '../midgard/specialStaff/geometry';
+import { midgardLedgerKind } from '../midgard/specialStaff/ledgerLines';
 import { midiFromKey } from '../midgard/specialStaff/pitch';
 
 const PITCHES_PER_OCTAVE = 12;
 const F = 5;
+const BAND_EDGE_REACH_SEMITONES = 1;
 const LEDGER_LINES_BETWEEN_STAVES = 6;
 const BLUE_OCTAVES = [Math.floor(MIDI_F3 / PITCHES_PER_OCTAVE), Math.floor(MIDI_G4 / PITCHES_PER_OCTAVE)];
 
@@ -28,17 +30,40 @@ function bandBounds(stave: Stave, bands: StaffBands, low: number) {
   return { x: stave.getX(), y: top, w: stave.getWidth(), h: pitchY(stave, bands, low) - top };
 }
 
+function ledgerLinesForPitch(bands: StaffBands, midi: number): readonly number[] {
+  const line = pitchLine(bands, midi);
+  const kind = midgardLedgerKind(midi);
+  if (kind === 'none') return [];
+  if (kind === 'pair') return [line - 0.5, line + 0.5];
+
+  const pitchClass = midi % PITCHES_PER_OCTAVE;
+  const lowestBandLine = bands.first * PITCHES_PER_OCTAVE + F;
+  const highestBandLine = bands.last * PITCHES_PER_OCTAVE + F + 6;
+  if (pitchClass === 3 && midi > highestBandLine) return [line, line - 1];
+  if (pitchClass === 1 && midi < lowestBandLine) return [line, line + 1];
+  return [line];
+}
+
 function remapNote(note: StaveNote, bands: StaffBands): void {
+  const pitches: number[] = [];
   if (!note.isRest()) {
     for (const [index, key] of note.keys.entries()) {
       const midi = midiFromKey(key);
+      pitches.push(midi);
       note.setKeyLine(index, pitchLine(bands, midi));
-      bands.first = Math.min(bands.first, Math.floor((midi - F) / PITCHES_PER_OCTAVE));
-      bands.last = Math.max(bands.last, Math.ceil((midi - F - 6) / PITCHES_PER_OCTAVE));
+      // Count the notehead reaching the edge from the adjacent semitone space.
+      const bottomPitch = midi - BAND_EDGE_REACH_SEMITONES;
+      const topPitch = midi + BAND_EDGE_REACH_SEMITONES;
+      bands.first = Math.min(bands.first, Math.ceil((bottomPitch - F - 6) / PITCHES_PER_OCTAVE));
+      bands.last = Math.max(bands.last, Math.floor((topPitch - F) / PITCHES_PER_OCTAVE));
     }
   }
 
-  note.getLedgerLines = () => [];
+  // Read the band range after all heads on this staff have contributed to it.
+  note.ledgerLinesForHead = (index) => {
+    const midi = pitches[index];
+    return midi === undefined ? [] : ledgerLinesForPitch(bands, midi);
+  };
   const modifiers = note.getModifiers();
   for (let i = modifiers.length - 1; i >= 0; i--) {
     const modifier = modifiers[i];
@@ -95,8 +120,8 @@ export function createChromaticStaves() {
           const bands = {
             anchorPitch: treble ? MIDI_G4 : MIDI_F3,
             anchorLine: treble ? 3 : 1,
-            first: treble ? clefOctave : clefOctave - 1,
-            last: treble ? clefOctave + 1 : clefOctave,
+            first: clefOctave,
+            last: clefOctave,
           };
           staffBands.set(stave, bands);
           stave.setConfigForLines(stave.getConfigForLines().map(() => ({ visible: false })));
