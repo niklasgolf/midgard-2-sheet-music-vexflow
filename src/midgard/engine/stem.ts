@@ -70,6 +70,7 @@ export class Stem extends Element {
   protected stemDirection: number;
   protected stemExtension: number;
   protected renderHeightAdjustment: number;
+  public tipXOffset = 0;
 
   constructor(options?: StemOptions) {
     super();
@@ -182,7 +183,7 @@ export class Stem extends Element {
   }
 
   /** Endpoints of the visible segment, including stemlets and flag shortening. */
-  getSegment(x?: number, adjustment = this.renderHeightAdjustment): { x: number; baseY: number; tipY: number } {
+  getSegment(x?: number, adjustment = this.renderHeightAdjustment): { x: number; tipX: number; baseY: number; tipY: number } {
     let stemX;
     let stemY;
     const stemDirection = this.stemDirection;
@@ -209,6 +210,7 @@ export class Stem extends Element {
 
     return {
       x: x ?? stemX,
+      tipX: (x ?? stemX) + this.tipXOffset,
       baseY: stemY - stemletYOffset + yBaseOffset,
       tipY: stemY - stemHeight - adjustment * stemDirection,
     };
@@ -216,16 +218,16 @@ export class Stem extends Element {
 
   /** Bounds of the stroked segment. A hidden stem contributes no area. */
   override getBoundingBox(): BoundingBox {
-    const { x, baseY, tipY } = this.getSegment();
+    const { x, tipX, baseY, tipY } = this.getSegment();
     if (this.hide) return new BoundingBox(x, baseY, 0, 0);
-    return new BoundingBox(x - Stem.WIDTH / 2, Math.min(baseY, tipY), Stem.WIDTH, Math.abs(baseY - tipY));
+    return new BoundingBox(Math.min(x, tipX) - Stem.WIDTH / 2, Math.min(baseY, tipY), Math.abs(tipX - x) + Stem.WIDTH, Math.abs(baseY - tipY));
   }
 
   override draw(): void {
     this.setRendered();
     if (this.hide) return;
     const ctx = this.checkContext();
-    const { x, baseY, tipY } = this.getSegment();
+    const { x, tipX, baseY, tipY } = this.getSegment();
     // Draw the stem
     const clsAttribute = this.getAttribute('class');
     ctx.openGroup('stem' + (clsAttribute ? ' ' + clsAttribute : ''), this.getAttribute('id'));
@@ -236,7 +238,7 @@ export class Stem extends Element {
       typeof styledWidth === 'number' && Number.isFinite(styledWidth) ? styledWidth : Stem.WIDTH
     );
     ctx.moveTo(x, baseY);
-    ctx.lineTo(x, tipY);
+    ctx.lineTo(tipX, tipY);
     ctx.stroke();
     ctx.closeGroup();
   }

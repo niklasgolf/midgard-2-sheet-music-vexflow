@@ -1304,3 +1304,41 @@ header p {
     display: none;
   }
 }
+
+.valinor-edit-stems {
+  margin-left: 0.75rem;
+}
+
+.valinor-stem-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f5f4ef;
+  padding: 0.5rem;
+}
+
+.valinor-stem-controls button[aria-pressed='true'],
+.valinor-edit-stems[aria-pressed='true'] {
+  background: #182841;
+  color: #fff;
+}
+
+.valinor-stem-editing [data-stem-target] .vf-notehead {
+  cursor: pointer;
+}
+
+.valinor-stem-editing .valinor-stem-selected .vf-notehead {
+  outline: 1px solid #2664a8;
+  outline-offset: 1px;
+}
+
+@media print {
+  .valinor-edit-stems,
+  .valinor-stem-controls {
+    display: none;
+  }
+
+  .valinor-stem-editing .valinor-stem-selected .vf-notehead {
+    outline: none;
+  }
+}

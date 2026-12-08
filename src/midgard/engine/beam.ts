@@ -87,6 +87,8 @@ export class Beam extends Element {
   }
 
   public renderOptions: {
+    clearHeadsOutward?: boolean;
+    stemTipXOffset?: number;
     /** Fan the secondary beams toward this end. The primary beam and written timing stay fixed. */
     feathered?: FeatheredBeamDirection;
     /** Stop interior stems at the innermost beam that continues through the note. */
@@ -767,7 +769,7 @@ export class Beam extends Element {
     this.yShift = yShift;
   }
 
-  /** Shorten stems together when a beam cuts through an outer voice at or between attacks. */
+  /** Clear noteheads in other voices at or between attacks. */
   private clearOtherVoiceHeads(): void {
     const first = this.notes[0];
     const stave = first.getStave();
@@ -783,7 +785,7 @@ export class Beam extends Element {
       .filter(isStaveNote)
       .filter((n) => !this.notes.includes(n) && n.getStave() === stave && !n.isRest());
     if (!peers.length) return;
-    const firstX = first.getStemX();
+    const firstX = first.getStemX() + (this.renderOptions.stemTipXOffset ?? 0);
     const space = stave.getSpacingBetweenLines();
     const gap = space * (isStaveNote(first) ? (first.engraving?.clearance ?? 0.25) : 0.25);
     const width = this.renderOptions.beamWidth;
@@ -792,9 +794,10 @@ export class Beam extends Element {
     const tip = (x: number) => (origin + (x - firstX) * this.slope) * -direction;
     let required = 0;
     let available = Infinity;
+    const outwardCollisions: { start: number; end: number }[] = [];
     for (const note of this.notes) {
       const depth = width * (1 + 1.5 * (note.getGlyphProps().beamCount - 1));
-      const inner = tip(note.getStemX()) - depth;
+      const inner = tip(note.getStemX() + (this.renderOptions.stemTipXOffset ?? 0)) - depth;
       // Keep the innermost beam clear of the chord's own heads.
       if (!isStaveNote(note)) return;
       for (const head of note.noteHeads) {
@@ -831,9 +834,47 @@ export class Beam extends Element {
         const b = (box.y + box.h) * -direction;
         const near = Math.min(a, b);
         const far = Math.max(a, b);
+        if (this.renderOptions.clearHeadsOutward) {
+          outwardCollisions.push({ start: near - outer - gap, end: far - inner + gap });
+        }
         if (far <= inner) available = Math.min(available, inner - far - gap);
         else if (near <= outer && far >= inner) required = Math.max(required, outer - near + gap);
       }
+    }
+    if (this.renderOptions.clearHeadsOutward) {
+      // Extend the stem tips together by the least amount that clears every peer head.
+      let shift = 0;
+      for (const { start, end } of outwardCollisions.sort((a, b) => a.start - b.start)) {
+        if (start >= shift) break;
+        shift = Math.max(shift, end);
+      }
+      // When another voice already has a beam farther out, use that gap.
+      // Keep at least half a staff space between the two sets of strips.
+      const neighborBeams = new Set(peers.map((peer) => peer.getBeam()));
+      let room = Infinity;
+      for (const neighbor of neighborBeams) {
+        if (!neighbor || neighbor === this || neighbor.renderOptions.clearHeadsOutward ||
+            neighbor.getStemDirection() !== direction) continue;
+        for (const box of neighbor.getStripBounds()) {
+          for (const { x1, x2, y1, y2, thickness } of strips) {
+            if (Math.min(x2, box.getX() + box.getW()) <= Math.max(x1, box.getX())) continue;
+            const outer = Math.max(y1 * -direction, y2 * -direction);
+            const neighborInner = Math.min(box.getY() * -direction, (box.getY() + box.getH()) * -direction);
+            const neighborOuter = Math.max(box.getY() * -direction, (box.getY() + box.getH()) * -direction);
+            const inner = outer - Math.abs(thickness);
+            if (neighborOuter > inner + shift && neighborInner > outer + shift) {
+              room = Math.min(room, neighborInner - outer - space / 2);
+            }
+          }
+        }
+      }
+      if (Number.isFinite(room) && room > shift) {
+        // Leave any intervening heads clear throughout this additional move.
+        const nextHead = Math.min(...outwardCollisions.filter(({ start }) => start >= shift).map(({ start }) => start));
+        shift = Math.min(room, nextHead);
+      }
+      this.yShift -= direction * shift;
+      return;
     }
     if (required <= 0) return;
     if (required <= available) {
@@ -982,6 +1023,7 @@ export class Beam extends Element {
         const stemX = note.getStemX();
         const { topY: stemTipY } = note.getStemExtents();
         const beamedStemTipY = this.getSlopeY(stemX, firstStemX, firstStemTipY, slope) + yShift;
+        stem.tipXOffset = this.renderOptions.stemTipXOffset ?? 0;
         const preBeamExtension = stem.getExtension();
         const beamExtension =
           note.getStemDirection() === Stem.UP ? stemTipY - beamedStemTipY : beamedStemTipY - stemTipY;
@@ -1193,6 +1235,7 @@ export class Beam extends Element {
   private *getStrips(beamY = this.getBeamYToDraw()) {
     const firstX = this.notes[0].getStemX();
     const thickness = this.renderOptions.beamWidth * this._stemDirection;
+    const xOffset = this.renderOptions.stemTipXOffset ?? 0;
     const primaryY = beamY;
     const direction = this.renderOptions.feathered;
     // Use the whole strip extent so a broken secondary or partial hook follows the same fan.
@@ -1212,8 +1255,8 @@ export class Beam extends Element {
         if (end === undefined) throw new RuntimeError('NoLastBeamX', 'lastBeamX undefined.');
         yield {
           duration,
-          x1: start,
-          x2: end + 1,
+          x1: start + xOffset,
+          x2: end + 1 + xOffset,
           y1: this.getSlopeY(start, firstX, originAt(start), this.slope),
           y2: this.getSlopeY(end, firstX, originAt(end), this.slope),
           thickness,

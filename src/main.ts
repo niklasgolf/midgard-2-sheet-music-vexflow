@@ -2364,6 +2364,14 @@ async function main(): Promise<void> {
     </nav>
     <section id="valinor" aria-label="Valinor Sheet Music">
       <label>Open purified MXL <input type="file" accept=".mxl"></label>
+      <button type="button" class="valinor-edit-stems" aria-pressed="false" disabled>Edit stems</button>
+      <div class="valinor-stem-controls" role="group" aria-label="Stem direction" hidden>
+        <span>Select a notehead</span>
+        <button type="button" data-stem-choice="auto">Auto</button>
+        <button type="button" data-stem-choice="up">Up</button>
+        <button type="button" data-stem-choice="down">Down</button>
+        <button type="button" data-separate-beam aria-pressed="false">Separate beam</button>
+      </div>
       <p role="status"></p>
       <div class="valinor-pages"></div>
     </section>

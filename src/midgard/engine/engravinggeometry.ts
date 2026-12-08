@@ -79,10 +79,10 @@ function noteShape(note: StaveNote): EngravingShape {
   });
   const segment = note.getStemSegment();
   if (segment) {
-    const { x, baseY, tipY } = segment;
-    parts.push(new BoundingBox(x - Stem.WIDTH / 2, Math.min(baseY, tipY), Stem.WIDTH, Math.abs(tipY - baseY)));
+    const { x, tipX, baseY, tipY } = segment;
+    parts.push(new BoundingBox(Math.min(x, tipX) - Stem.WIDTH / 2, Math.min(baseY, tipY), Math.abs(tipX - x) + Stem.WIDTH, Math.abs(tipY - baseY)));
     anchors.stemBase = { x, y: baseY };
-    anchors.stemTip = { x, y: tipY };
+    anchors.stemTip = { x: tipX, y: tipY };
   }
   const flag = note.getFlagInk();
   if (flag) parts.push(flag);

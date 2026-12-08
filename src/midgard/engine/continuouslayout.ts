@@ -77,6 +77,8 @@ export interface ContinuousOptions {
   verticalSpacing?: 'profile' | 'envelope';
   /** Extra measured ink on this stave, in current score coordinates. Measure numbers are one-based. */
   inkBounds?: (stave: Stave, measure: number) => readonly Bounds[];
+  /** Minimum distance between adjacent staff origins across a complete system. */
+  minimumStaffDistance?: (upper: readonly Stave[], lower: readonly Stave[]) => number;
   /** Reflow staff-local measure grids on a common rhythmic timeline. */
   independentMeters?: boolean;
   mode?: 'balanced' | 'greedy';
@@ -1178,9 +1180,12 @@ export class ContinuousLayout {
     for (let j = 1; j < visible.length; j++) {
       const a = visible[j - 1],
         b = visible[j];
-      offsets[b] =
-        offsets[a] +
-        Math.max(offsets[b], (profiles ? profiles[a].distance(profiles[b]) : limits[a].bottom - limits[b].top) + 8);
+      const minimumDistance = this.options.minimumStaffDistance?.(
+        positions.map(({ sys }) => sys.getStaves()[a]),
+        positions.map(({ sys }) => sys.getStaves()[b])
+      ) ?? 0;
+      const inkDistance = (profiles ? profiles[a].distance(profiles[b]) : limits[a].bottom - limits[b].top) + 8;
+      offsets[b] = offsets[a] + Math.max(offsets[b], minimumDistance, inkDistance);
     }
     const instrumentChange = units.some(
       (u, k) => k > 0 && this.spec.staves.some((s) => s.measures[u.first].instrument)

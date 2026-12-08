@@ -36,6 +36,8 @@ export type { PublicationRegion, PublicationView } from './publicationview';
 export interface PublicationOptions extends PublicationView {
   /** Apply the source's EasyScore note decorations to every independently built part and cue. */
   noteHooks?: readonly CommitHook[];
+  /** Configure the native score before the publication lays out and draws it. */
+  prepareScore?: (score: EasyScoreComposition) => void;
   paper?: 'A4' | 'Letter' | { width: number; height: number };
   staffSize?: number;
   margins?: Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>;
@@ -690,6 +692,7 @@ export class Publication {
         diagnostics.push({ code: 'ExcludedAnchor', measures, detail: id })
       );
       const { ctx, factory, score } = compose(host, spec, options.noteHooks);
+      options.prepareScore?.(score);
       if (options.condense)
         markCondensedPlayers(
           score,
