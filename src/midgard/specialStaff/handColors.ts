@@ -145,13 +145,19 @@ export function activeFingerFillPalette(): Readonly<Record<'1' | '2' | '3' | '4'
 
 /** Map a Song fingering digit or an undecided head to the active palette. */
 export function midgardFingerFill(finger: string | null | undefined): string {
+  return fingerFillForPalette(finger, getFingeringDisplayMode() === 'classic-colors' ? 'classic-colors' : 'new-colors');
+}
+
+export function fingerFillForPalette(
+  finger: string | null | undefined,
+  palette: 'classic-colors' | 'new-colors'
+): string {
   const key = String(finger ?? '').trim();
+  const classic = palette === 'classic-colors';
   if (key === '1' || key === '2' || key === '3' || key === '4' || key === '5') {
-    return activeFingerFillPalette()[key];
+    return (classic ? CLASSIC_MIDGARD_FINGER_FILL : MIDGARD_FINGER_FILL)[key];
   }
-  return getFingeringDisplayMode() === 'classic-colors'
-    ? '#DCF59F'
-    : MIDGARD_UNDECIDED_FINGER_FILL;
+  return classic ? '#DCF59F' : MIDGARD_UNDECIDED_FINGER_FILL;
 }
 
 /** True when a fill is musical/rest ink (classic hand colors, black, or legacy stem hues). */

@@ -1090,23 +1090,44 @@ header p {
 }
 
 @media print {
-  /* Default / midGard print: portrait A4. */
+  /*
+   * ONE existing .a4-page (or traditional screen-wrap) = ONE physical sheet.
+   * App chrome must leave the print flow entirely. Flex ancestors are forced
+   * to block so Chromium honors break-after / break-inside on page containers.
+   */
   @page {
     size: A4 portrait;
     margin: 0;
   }
 
-  /* Named page for traditional landscape sheets. */
   @page traditional-landscape {
     size: A4 landscape;
     margin: 0;
   }
 
-  html,
-  body {
+  html {
     background: #fff !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
+  body {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    background: #fff !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Surrounding application UI — remove from layout, not merely invisible. */
   header,
   #library,
   .a4-print-bar,
@@ -1114,82 +1135,189 @@ header p {
   .workspace-inspector-stack,
   .song-library,
   #verification,
-  .phase-badge {
+  .phase-badge,
+  .musicxml-preview-banner,
+  .musicxml-import,
+  .title-space-control,
+  .fingering-display-control,
+  .fingering-source-control,
+  .maximized-staff-toggle,
+  .colored-noteheads-toggle,
+  .data-inspector-toggle,
+  .measure-frames-toggle {
     display: none !important;
-  }
-
-  .workspace {
+    height: 0 !important;
+    width: 0 !important;
     margin: 0 !important;
-    gap: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    overflow: hidden !important;
   }
 
-  .a4-dual-columns {
+  #app {
     display: block !important;
+    flex: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
+  .workspace,
+  .workspace-score-stack,
+  .workspace-music-stack,
+  .workspace-score-stack--a4,
+  .a4-dual-columns,
+  .a4-page-column {
+    display: block !important;
+    flex: none !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
     gap: 0 !important;
+    overflow: visible !important;
+    position: static !important;
   }
 
   /* Print one notation system at a time (chosen via data-print-notation). */
   html[data-print-notation='midgard'] .a4-page-column--traditional,
   html[data-print-notation='traditional'] .a4-page-column--midgard {
     display: none !important;
+    height: 0 !important;
+    width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
   }
 
-  .a4-page-column {
-    gap: 0 !important;
-  }
-
-  .a4-page {
+  /* ——— midGard portrait: each page DIV is exactly one A4 sheet ——— */
+  html[data-print-notation='midgard'] .a4-page-column--midgard > .a4-page,
+  html[data-print-notation='midgard'] .a4-page--midgard-vertical {
+    box-sizing: border-box !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-width: 210mm !important;
+    max-height: 297mm !important;
+    margin: 0 !important;
     border: none !important;
     box-shadow: none !important;
-    page-break-after: always;
-    break-after: page;
-    margin: 0;
+    background: #fff !important;
+    gap: 0 !important;
+    padding-top: 5mm !important;
+    padding-bottom: 5mm !important;
+    padding-left: 12mm !important;
+    padding-right: 12mm !important;
+    overflow: hidden !important;
+    position: relative !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  /* midGard pages are direct column children — last one skips a trailing break. */
-  .a4-page-column--midgard > .a4-page:last-child {
-    page-break-after: auto;
-    break-after: auto;
+  html[data-print-notation='midgard'] .a4-page-column--midgard > .a4-page:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
+  .a4-page--midgard-vertical {
+    gap: 0 !important;
+    padding-top: 5mm !important;
+    padding-bottom: 5mm !important;
+    padding-left: 12mm !important;
+    padding-right: 12mm !important;
+  }
+
+  .a4-page-meta {
+    color: #333 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .a4-page-meta--midgard-side {
+    color: #333 !important;
+    position: absolute !important;
+    left: 9mm !important;
+    top: 5mm !important;
+    transform: rotate(90deg) !important;
+    transform-origin: top left !important;
+  }
+
+  /* Preserve intentional musical fills (staff bands, noteheads, stems, ties). */
+  .a4-page svg,
+  .a4-page .measure,
+  .a4-page .midgard-staff-band,
+  .a4-page [fill],
+  .a4-page [stroke] {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   /*
-   * Traditional screen wraps: clear rotation/footprint so each sheet is upright
-   * landscape 297×210. One wrap = one page (no extra blank sheets).
+   * Traditional landscape: clear screen-only 90° wrap so each sheet is upright
+   * 297×210. One wrap = one physical landscape page.
    */
-  .a4-traditional-screen-wrap {
+  html[data-print-notation='traditional'] .a4-traditional-screen-wrap {
+    box-sizing: border-box !important;
     width: 297mm !important;
     height: 210mm !important;
+    max-width: 297mm !important;
+    max-height: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
     position: static !important;
-    overflow: visible !important;
-    page-break-after: always;
-    break-after: page;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    page: traditional-landscape;
   }
 
-  .a4-traditional-screen-wrap:last-child {
-    page-break-after: auto;
-    break-after: auto;
+  html[data-print-notation='traditional'] .a4-traditional-screen-wrap:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
   }
 
-  .a4-traditional-screen-wrap > .a4-page--traditional-landscape,
-  .a4-traditional-screen-wrap > .a4-page--traditional-synced {
+  html[data-print-notation='traditional'] .a4-traditional-screen-wrap > .a4-page--traditional-landscape,
+  html[data-print-notation='traditional'] .a4-traditional-screen-wrap > .a4-page--traditional-synced {
     position: relative !important;
     left: auto !important;
     top: auto !important;
     transform: none !important;
-    page-break-after: auto !important;
     break-after: auto !important;
+    page-break-after: auto !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .a4-page--traditional-landscape,
   .a4-page--traditional-synced {
+    box-sizing: border-box !important;
     width: 297mm !important;
     height: 210mm !important;
+    max-width: 297mm !important;
+    max-height: 210mm !important;
     padding-top: 0 !important;
     padding-bottom: 0 !important;
     padding-left: 12mm !important;
     padding-right: 12mm !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
     background: #fff !important;
     page: traditional-landscape;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .a4-page-body--traditional-synced {
@@ -1216,31 +1344,8 @@ header p {
     background: transparent !important;
   }
 
-  .a4-page-meta {
-    color: #333 !important;
-  }
-
-  .a4-page--midgard-vertical {
-    gap: 0 !important;
-    padding-top: 5mm !important;
-    padding-bottom: 5mm !important;
-    padding-left: 12mm !important;
-    padding-right: 12mm !important;
-  }
-
-  .a4-page-meta--midgard-side {
-    color: #333 !important;
-    /* Keep side placement / 90° CW in print (same as screen). */
-    position: absolute !important;
-    left: 9mm !important;
-    top: 5mm !important;
-    transform: rotate(90deg) !important;
-    transform-origin: top left !important;
-  }
-
   .a4-page-meta--traditional-side {
     color: #333 !important;
-    /* Far-right margin, 90° CW, 5 mm from paper top — no music-grid reserve. */
     position: absolute !important;
     left: calc(100% - 9mm) !important;
     top: 5mm !important;

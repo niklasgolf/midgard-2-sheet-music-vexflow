@@ -457,11 +457,16 @@ export function mountScoreWorkspace(options: {
       const btn = (ev.target as Element | null)?.closest?.('button[data-print]') as HTMLElement | null;
       if (!btn) return;
       const which = btn.dataset.print;
+      // Keep data-print-notation for the entire print dialog / PDF job.
+      // Clearing it after a short timeout re-shows the other notation mid-print.
+      const clearPrintNotation = () => {
+        delete document.documentElement.dataset.printNotation;
+        window.removeEventListener('afterprint', clearPrintNotation);
+      };
+      window.removeEventListener('afterprint', clearPrintNotation);
+      window.addEventListener('afterprint', clearPrintNotation);
       document.documentElement.dataset.printNotation = which ?? '';
       window.print();
-      window.setTimeout(() => {
-        delete document.documentElement.dataset.printNotation;
-      }, 500);
     });
 
     scoreStack.append(printBar, dual);

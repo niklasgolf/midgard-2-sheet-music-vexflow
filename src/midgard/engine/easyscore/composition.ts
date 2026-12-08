@@ -58,9 +58,9 @@ interface GraceGroupSpec {
 /** Construct and validate the host's complete grace group inside the composition transaction. */
 function buildGraceGroup(score: EasyScore, { side, notes, slur, beam }: GraceGroupSpec) {
   if (!['before', 'after'].includes(side) || !notes.length) invalid('Expected a nonempty before or after grace group.');
-  const children = notes.map(({ accidentals, id: _graceId, ...spec }) => {
-    void _graceId; // Song-level only; VexFlow GraceNote has no id field
+  const children = notes.map(({ accidentals, id, ...spec }) => {
     const child = score.make.graceNote(spec);
+    if (id) child.setAttribute('id', id);
     for (const { index, type, cautionary } of accidentals ?? []) {
       const mark = score.make.accidental({ type });
       if (cautionary) mark.setAsCautionary();

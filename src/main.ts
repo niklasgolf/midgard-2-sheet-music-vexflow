@@ -2364,6 +2364,13 @@ async function main(): Promise<void> {
     </nav>
     <section id="valinor" aria-label="Valinor Sheet Music">
       <label>Open purified MXL <input type="file" accept=".mxl"></label>
+      <label class="valinor-palette">Notehead colors
+        <select>
+          <option value="classic-colors">Classic colors</option>
+          <option value="new-colors">New colors</option>
+          <option value="off">Black</option>
+        </select>
+      </label>
       <button type="button" class="valinor-edit-stems" aria-pressed="false" disabled>Edit stems</button>
       <div class="valinor-stem-controls" role="group" aria-label="Stem direction" hidden>
         <span>Select a notehead</span>
@@ -2389,7 +2396,6 @@ async function main(): Promise<void> {
   `;
 
   await ensureBravuraReady();
-  mountValinorView(app);
 
   const repo = createRepository();
   await repo.ensureSeeded();
@@ -2404,6 +2410,7 @@ async function main(): Promise<void> {
 
   // Dev-only: local Étude MXL → IndexedDB Song (userFinger seed once; falls back to Ballade).
   const etudeSong = await loadAndPersistEtudeSong(repo);
+  mountValinorView(app, etudeSong);
   const startupSong = etudeSong ?? ballade;
   if (etudeSong) {
     const userRows =

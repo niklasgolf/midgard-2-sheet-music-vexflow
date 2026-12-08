@@ -451,7 +451,7 @@ function stampExplicitTextFont(source: SVGTextElement, target: SVGTextElement): 
  * Outer silhouette unchanged (stroke width OUTLINE_WIDTH); thicker black rim
  * only inside the glyph via a clipped 2× inset stroke under the finger/white fill.
  */
-function applyInwardNoteheadRim(text: SVGTextElement, centerFill: string, scale: number): void {
+export function applyInwardNoteheadRim(text: SVGTextElement, centerFill: string, scale: number): void {
   const group = text.parentElement;
   if (!group) return;
   const svg = text.ownerSVGElement;

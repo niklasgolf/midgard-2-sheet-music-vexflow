@@ -1,3 +1,4 @@
+import { colorValinorNoteheads, type NoteheadPalette } from './noteheadColors';
 import { prepareStemTargets, readStemOverrides, saveStemOverride, updateStemOverride, type StemChoice, type StemOverride } from './stemOverrides';
 import type { Song } from '../midgard/song/types';
 import { createChromaticStaves } from './chromaticStaff';
@@ -68,12 +69,19 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
   for (const diagnostic of publication.diagnostics) console.warn('[Valinor engraving]', JSON.stringify(diagnostic));
 }
 
-export function mountValinorView(app: HTMLElement): void {
+export function mountValinorView(app: HTMLElement, savedEtude: Song | null): void {
   document.title = 'Valinor Sheet Music';
   const view = app.querySelector<HTMLElement>('#valinor')!;
   const pages = view.querySelector<HTMLElement>('.valinor-pages')!;
   const status = view.querySelector<HTMLElement>('[role="status"]')!;
   const input = view.querySelector<HTMLInputElement>('input')!;
+  const palette = view.querySelector<HTMLSelectElement>('.valinor-palette select')!;
+  function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
+    const next = document.createElement('div');
+    renderScore(next, song, overrides);
+    pages.replaceChildren(...next.childNodes);
+    colorValinorNoteheads(pages, song, palette.value as NoteheadPalette);
+  }
   const buttons = [...app.querySelectorAll<HTMLButtonElement>('[data-score-view-button]')];
   for (const button of buttons) {
     button.addEventListener('click', () => {
@@ -93,9 +101,17 @@ export function mountValinorView(app: HTMLElement): void {
   let selected: string | undefined;
   let editing = false;
   let saving = false;
+  let displayedScore: { song: Song; overrides: Map<string, StemOverride> } | undefined;
+
+  palette.addEventListener('change', () => {
+    if (!displayedScore) return;
+    renderPages(displayedScore.song, displayedScore.overrides);
+    updateEditor();
+  });
 
   function updateEditor(): void {
     edit.disabled = !active || saving;
+    palette.disabled = saving;
     edit.setAttribute('aria-pressed', String(editing));
     view.classList.toggle('valinor-stem-editing', editing);
     controls.hidden = !editing;
@@ -157,12 +173,11 @@ export function mountValinorView(app: HTMLElement): void {
       saving = true;
       updateEditor();
       try {
-        const next = document.createElement('div');
-        renderScore(next, score.song, overrides);
         await saveStemOverride(score.id, key, patch);
         if (active !== score) return;
         score.overrides = overrides;
-        pages.replaceChildren(...next.childNodes);
+        renderPages(score.song, overrides);
+        displayedScore = score;
         status.textContent = 'Beam or stem edit saved.';
       } catch (error) {
         console.error('[Valinor stem editor]', error);
@@ -175,7 +190,7 @@ export function mountValinorView(app: HTMLElement): void {
   }
 
   let loadId = 0;
-  async function load(read: () => Promise<ArrayBuffer>, failure: string): Promise<void> {
+  async function load(read: () => Promise<ArrayBuffer>, failure: string, useSavedEtude = false): Promise<void> {
     const id = ++loadId;
     status.textContent = 'Loading score…';
     try {
@@ -185,6 +200,14 @@ export function mountValinorView(app: HTMLElement): void {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(xmlText));
       const scoreId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
       const { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
+      if (useSavedEtude && savedEtude) {
+        const saved = new Map(savedEtude.music.composition.fingerings?.map((row) => [`${row.noteId}:${row.headIndex}`, row]));
+        for (const row of song.music.composition.fingerings ?? []) {
+          const key = `${row.noteId}:${row.headIndex}`;
+          saved.set(key, { ...saved.get(key), ...row });
+        }
+        song.music.composition.fingerings = [...saved.values()];
+      }
       let overrides = new Map<string, StemOverride>();
       let storageAvailable = true;
       try {
@@ -194,10 +217,8 @@ export function mountValinorView(app: HTMLElement): void {
         console.error('[Valinor stem editor]', error);
       }
       if (id !== loadId) return;
-      const next = document.createElement('div');
-      renderScore(next, song, overrides);
-      if (id !== loadId) return;
-      pages.replaceChildren(...next.childNodes);
+      renderPages(song, overrides);
+      displayedScore = { song, overrides };
       active = storageAvailable ? { song, id: scoreId, overrides } : undefined;
       selected = undefined;
       editing = false;
@@ -220,7 +241,7 @@ export function mountValinorView(app: HTMLElement): void {
       const response = await fetch('/__midgard_dev__/valinor-etude.mxl');
       if (!response.ok) throw new Error(`Étude request failed (${response.status})`);
       return response.arrayBuffer();
-    }, 'Could not open the local purified Étude. You can select an MXL file above.');
+    }, 'Could not open the local purified Étude. You can select an MXL file above.', true);
   } else {
     status.textContent = 'Open a purified MXL to see it in Valinor.';
   }
