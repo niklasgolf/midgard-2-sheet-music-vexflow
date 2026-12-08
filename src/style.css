@@ -1248,3 +1248,59 @@ header p {
     transform-origin: top left !important;
   }
 }
+
+.score-view-switch {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.score-view-switch button {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #676767;
+  border-radius: 0.25rem;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+}
+
+.score-view-switch button[aria-pressed='true'] {
+  background: #182841;
+  color: #fff;
+}
+
+#app[data-score-view='valinor'] > :is(header, #library, #workspace, #verification, .musicxml-preview-banner) {
+  position: absolute;
+  left: -100000px;
+  visibility: hidden;
+}
+
+#app[data-score-view='valinor'] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.valinor-pages {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+}
+
+.valinor-pages > svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: white;
+}
+
+@media print {
+  .score-view-switch,
+  #valinor > label,
+  #valinor > [role='status'] {
+    display: none;
+  }
+
+  #app[data-score-view='valinor'] > :is(header, #library, #workspace, #verification, .musicxml-preview-banner) {
+    display: none;
+  }
+}

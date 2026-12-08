@@ -1,3 +1,4 @@
+import { mountValinorView } from './valinor/view';
 /**
  * midGard Sheet Music v2 — Phase F6
  * Workspace: midGard + traditional score rows · optional Musical Data Inspector.
@@ -2355,7 +2356,18 @@ async function main(): Promise<void> {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) throw new Error('#app missing');
 
+  app.dataset.scoreView = 'valinor';
   app.innerHTML = `
+    <nav class="score-view-switch" aria-label="Score view">
+      <button type="button" data-score-view-button="valinor" aria-pressed="true">Valinor Sheet Music</button>
+      <button type="button" data-score-view-button="midgard" aria-pressed="false">midGard Sheet Music</button>
+    </nav>
+    <section id="valinor" aria-label="Valinor Sheet Music">
+      <label>Open purified MXL <input type="file" accept=".mxl"></label>
+      <p role="status"></p>
+      <div class="valinor-pages"></div>
+    </section>
+
     <header>
       <h1>midGard Sheet Music</h1>
       <p>
@@ -2369,6 +2381,7 @@ async function main(): Promise<void> {
   `;
 
   await ensureBravuraReady();
+  mountValinorView(app);
 
   const repo = createRepository();
   await repo.ensureSeeded();

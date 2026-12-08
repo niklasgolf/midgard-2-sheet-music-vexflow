@@ -12,7 +12,10 @@ const ETUDE_MXL_PATH = path.join(
 );
 
 /** Must match `DEV_ETUDE_MXL_URL` in `src/midgard/dev/localEtudePreview.ts`. */
-const DEV_ETUDE_MXL_URL = '/__midgard_dev__/etude-op10-no3.mxl';
+const sources = new Map([
+  ['/__midgard_dev__/etude-op10-no3.mxl', ETUDE_MXL_PATH],
+  ['/__midgard_dev__/valinor-etude.mxl', path.join(root, 'mxl-files', 'chopin-etude-op10-no3-midgard.mxl')],
+]);
 
 function midgardDevMxlPlugin(): Plugin {
   return {
@@ -20,11 +23,12 @@ function midgardDevMxlPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = req.url?.split('?')[0];
-        if (url !== DEV_ETUDE_MXL_URL) {
+        const source = sources.get(url ?? '');
+        if (!source) {
           next();
           return;
         }
-        if (!fs.existsSync(ETUDE_MXL_PATH)) {
+        if (!fs.existsSync(source)) {
           res.statusCode = 404;
           res.setHeader('Content-Type', 'text/plain; charset=utf-8');
           res.end('Local Étude MXL not found (expected under mxl-files/).');
@@ -33,7 +37,7 @@ function midgardDevMxlPlugin(): Plugin {
         res.statusCode = 200;
         res.setHeader('Content-Type', 'application/vnd.recordare.musicxml');
         res.setHeader('Cache-Control', 'no-store');
-        fs.createReadStream(ETUDE_MXL_PATH).pipe(res);
+        fs.createReadStream(source).pipe(res);
       });
     },
   };
