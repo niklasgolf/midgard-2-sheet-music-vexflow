@@ -1,3 +1,4 @@
+import { resolveMidgardGraceOverrides } from '../midgard/specialStaff/playingCopy';
 import { prepareValinorTieArrivals, valinorTieArrivals, VALINOR_TIE_APPEARANCE } from './ties';
 import { mountTitleSpaceControl, TITLE_SPACE_DEFAULT, type TitleSpaceBlocks } from '../midgard/ui/titleSpaceControl';
 import { prepareTrueTime } from './trueTime';
@@ -5,7 +6,7 @@ import { colorValinorNoteheads, valinorNoteheadInkPadding, type NoteheadPalette 
 import { prepareStemTargets, readStemOverrides, saveStemOverride, updateStemOverride, type StemChoice, type StemOverride } from './stemOverrides';
 import type { Song } from '../midgard/song/types';
 import { createChromaticStaves } from './chromaticStaff';
-import { Publication, type EasyScoreCompositionSpec } from '../midgard/engine';
+import { GraceNoteGroup, isStaveNote, Modifier, Publication, type EasyScoreComposition, type EasyScoreCompositionSpec } from '../midgard/engine';
 import { convertMusicXmlScoreToSong } from '../midgard/musicxml/convert';
 import { interpretMusicXml } from '../midgard/musicxml/interpret';
 import { loadMusicXmlText } from '../midgard/musicxml/mxl';
@@ -13,8 +14,32 @@ import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 const STAFF_SIZE_MM = 9;
 const MEASURES_PER_COLUMN = 4;
 
+function applyGracePlacements(score: EasyScoreComposition, placements: ReturnType<typeof resolveMidgardGraceOverrides>): void {
+  if (!placements.size) return;
+  const notes = new Map(score.notes.flat(3).filter(isStaveNote).map((note) => [note.getAttribute('id'), note]));
+  for (const [hostId, placement] of placements) {
+    if (!placement) continue;
+    const host = notes.get(hostId);
+    if (!host) continue;
+    for (const [sourceId, sourcePlacement] of placements) {
+      if (sourcePlacement) continue;
+      const modifiers = notes.get(sourceId)?.getModifiers();
+      const group = modifiers?.find((modifier): modifier is GraceNoteGroup =>
+        modifier instanceof GraceNoteGroup &&
+        modifier.getGraceNotes().length === placement.notes.length &&
+        modifier.getGraceNotes().every((note, index) => note.getAttribute('id') === placement.notes[index].id)
+      );
+      if (!group || !modifiers) continue;
+      modifiers.splice(modifiers.indexOf(group), 1);
+      host.addModifier(group.setPosition(Modifier.Position.LEFT), 0);
+      break;
+    }
+  }
+}
+
 function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks, palette: NoteheadPalette) {
   const composition = song.music.composition as EasyScoreCompositionSpec;
+  const gracePlacements = resolveMidgardGraceOverrides(song);
   const graceIds = new Set<string>();
   for (const stave of song.music.composition.staves) {
     for (const measure of stave.measures) {
@@ -83,6 +108,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
     prepareScore: (score, emergencyMeasures) => {
       // Attach only to the opening stave, outside the repeated key-signature state.
       score.staves[0]?.[1]?.setKeySignature(openingKey);
+      applyGracePlacements(score, gracePlacements);
       chromatic.prepareScore(score, emergencyMeasures);
       prepareTrueTime(score, composition.staves);
       stemTargets = prepareStemTargets(score, overrides, STAFF_SIZE_MM);
@@ -259,6 +285,9 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       const scoreId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
       const { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
       if (useSavedEtude && savedEtude) {
+        song.header.midgardEngraving = {
+          gracePlacements: savedEtude.header.midgardEngraving?.gracePlacements,
+        };
         const saved = new Map(savedEtude.music.composition.fingerings?.map((row) => [`${row.noteId}:${row.headIndex}`, row]));
         for (const row of song.music.composition.fingerings ?? []) {
           const key = `${row.noteId}:${row.headIndex}`;

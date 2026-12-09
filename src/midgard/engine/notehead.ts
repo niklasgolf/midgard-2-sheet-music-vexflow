@@ -105,6 +105,16 @@ export class NoteHead extends Note {
     if (this.text !== glyph) this.setText(glyph);
   }
 
+  widthScale = 1;
+
+  override getTextInk(x: number, y: number) {
+    const ink = super.getTextInk(x, y);
+    const centerX = x + this.getWidth() / 2;
+    ink.x = centerX + (ink.x - centerX) * this.widthScale;
+    ink.w *= this.widthScale;
+    return ink;
+  }
+
   /** Get the width of the notehead. */
   override getWidth(): number {
     return this.width;
@@ -173,7 +183,16 @@ export class NoteHead extends Note {
 
     L("Drawing note head '", this.noteType, this.duration, "' at", this.x, this.y);
     this.x = this.getAbsoluteX();
-    this.renderText(ctx, 0, 0);
+    if (this.widthScale === 1) {
+      this.renderText(ctx, 0, 0);
+    } else {
+      const group = ctx.openGroup('scaled-notehead');
+      group?.setAttribute('data-notehead-width-scale', String(this.widthScale));
+      const centerX = this.x + this.getWidth() / 2;
+      group?.setAttribute('transform', `translate(${centerX} 0) scale(${this.widthScale} 1) translate(${-centerX} 0)`);
+      this.renderText(ctx, 0, 0);
+      ctx.closeGroup();
+    }
     (this.parent as StaveNote)?.drawModifiers(this);
     this.drawPointerRect();
     ctx.closeGroup();

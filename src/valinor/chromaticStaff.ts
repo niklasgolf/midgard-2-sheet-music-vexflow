@@ -1,4 +1,5 @@
 import { Barline, BarlineType, Category, Dot, GraceNoteGroup, isStaveNote, type Stave, type StaveNote } from '../midgard/engine';
+import { Tables } from '../midgard/engine/tables';
 import type { EasyScoreComposition } from '../midgard/engine/easyscore/composition';
 import { MIDI_F3, MIDI_G4 } from '../midgard/specialStaff/geometry';
 import { midgardLedgerKind } from '../midgard/specialStaff/ledgerLines';
@@ -106,6 +107,8 @@ function ledgerLinesForPitch(bands: StaffBands, midi: number): readonly number[]
 function remapNote(note: StaveNote, bands: StaffBands): void {
   const pitches: number[] = [];
   if (!note.isRest()) {
+    const duration = Tables.sanitizeDuration(note.getDuration());
+    note.solidNoteheadWidthScale = duration === '2' ? 1.3 : duration === '1' ? 1.6 : 1;
     for (const [index, key] of note.keys.entries()) {
       const midi = midiFromKey(key);
       pitches.push(midi);

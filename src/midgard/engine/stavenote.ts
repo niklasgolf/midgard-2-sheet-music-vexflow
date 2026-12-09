@@ -444,6 +444,7 @@ export class StaveNote extends StemmableNote {
   protected ledgerLineStyle: ElementStyle;
 
   private _noteHeads: NoteHead[];
+  solidNoteheadWidthScale = 1;
 
   // Sorted variant of keyProps used internally.
   private sortedKeyProps: { keyProps: KeyProps; index: number }[] = [];
@@ -619,6 +620,11 @@ export class StaveNote extends StemmableNote {
         line: noteProps.line,
       });
 
+      if (this.solidNoteheadWidthScale !== 1 &&
+          (notehead.getText() === Glyphs.noteheadHalf || notehead.getText() === Glyphs.noteheadWhole)) {
+        notehead.setText(Glyphs.noteheadBlack);
+        notehead.widthScale = this.solidNoteheadWidthScale;
+      }
       notehead.fontInfo = this.fontInfo;
 
       this.addChild(notehead);
