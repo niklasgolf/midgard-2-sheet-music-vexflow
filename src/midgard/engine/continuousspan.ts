@@ -92,6 +92,7 @@ export interface SpanFragment {
   /** Draw this pitch tie as a dashed arc, including its continuation fragments. */
   dashed?: boolean;
   tieAppearance?: { color: string; rise: number; thickness: number };
+  tieCollision?: boolean;
   row: number;
   part: 'single' | 'first' | 'middle' | 'last';
   x1: number;
@@ -249,7 +250,10 @@ export function drawSpan(ctx: RenderContext, f: SpanFragment, label?: Element, b
     ctx.stroke();
   };
   ctx.save();
-  if (f.tieAppearance) ctx.openGroup('continuous-tie', f.id + '-' + f.part);
+  if (f.tieAppearance) {
+    const tie = ctx.openGroup('continuous-tie', f.id + '-' + f.part);
+    tie?.setAttribute('data-tie-side', f.above ? 'above' : 'below');
+  }
   try {
     if (f.tieAppearance) {
       ctx.setFillStyle(f.tieAppearance.color);

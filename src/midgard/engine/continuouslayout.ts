@@ -101,6 +101,7 @@ export interface ContinuousOptions {
   }[];
   spans?: readonly ContinuousSpan[];
   tieAppearance?: SpanFragment['tieAppearance'];
+  preferredTieSide?: (staff: string) => 'above' | 'below';
   /** Cue-sized passages that follow a specific event when the systems reflow. */
   ossias?: readonly InlineOssia[];
   hideEmptyStaves?: boolean;
@@ -182,6 +183,7 @@ export class ContinuousLayout {
     source?: string;
   }[] = [];
   readonly fragments: SpanFragment[] = [];
+  private readonly oppositeTies = new Map<SpanFragment, { group: string; alternate: SpanFragment }>();
   /** Event-owned ossias and individual pedal signs in final sheet coordinates. */
   readonly detailMarks: PlacedCompositionMark[] = [];
   private readonly details: AnchoredDetail[] = [];
@@ -757,6 +759,7 @@ export class ContinuousLayout {
       this.hidden.clear();
       this.diagnostics.length = 0;
       this.fragments.length = 0;
+      this.oppositeTies.clear();
       this.detailMarks.length = 0;
       this.rows.length = 0;
       this.drawing = [];
@@ -792,6 +795,7 @@ export class ContinuousLayout {
         y = row.y + row.height + options.rowGap;
       }
     } while (!alignedWidths && !count && reserveChordSpacing(this.rows, padding));
+    this.resolveTieSides();
     for (const s of this.spans) {
       const parts = this.fragments.filter((f) => f.id === s.spec.id);
       if (s.spec.string !== undefined) this.fitTabCurveRows(s, parts);
@@ -1290,8 +1294,18 @@ export class ContinuousLayout {
         this.fragments.push(s.beam.placeRow(first, last, this.rows.length, s.spec.id));
         continue;
       }
-      const f = this.makeFragment(s, units, measures, origin + offsets[s.first.staff] + baseline(s));
-      if (f) this.fragments.push(f);
+      const spanBaseline = origin + offsets[s.first.staff] + baseline(s);
+      const f = this.makeFragment(s, units, measures, spanBaseline);
+      if (!f) continue;
+      this.fragments.push(f);
+      if (this.canChooseTieSide(s)) {
+        const alternate = this.makeFragment(s, units, measures, spanBaseline, true, !f.above);
+        if (alternate) {
+          // A chord and all system fragments must take the same side.
+          const group = s.spec.from + ':' + s.last.measure;
+          this.oppositeTies.set(f, { group, alternate });
+        }
+      }
     }
     return row;
   }
@@ -1305,20 +1319,45 @@ export class ContinuousLayout {
     return stave.getYForLine(0) + stave.space(spaces);
   }
 
+  private canChooseTieSide(span: ResolvedSpan): boolean {
+    return !!this.options.preferredTieSide && span.spec.kind === 'tie' &&
+      span.spec.side === undefined && span.spec.string === undefined;
+  }
+
+  private resolveTieSides(): void {
+    const groups = new Map<string, { preferred: number; alternate: number }>();
+    for (const [fragment, { group, alternate }] of this.oppositeTies) {
+      const collisions = groups.get(group) ?? { preferred: 0, alternate: 0 };
+      collisions.preferred += Number(!!fragment.tieCollision);
+      collisions.alternate += Number(!!alternate.tieCollision);
+      groups.set(group, collisions);
+    }
+    for (const [fragment, { group, alternate }] of this.oppositeTies) {
+      const collisions = groups.get(group)!;
+      if (collisions.alternate < collisions.preferred) Object.assign(fragment, alternate);
+      if (fragment.tieCollision)
+        this.diagnostics.push({ code: 'CurveCollision', measures: this.rows[fragment.row].measures, source: fragment.id });
+    }
+  }
+
   /** Keep continuation hooks and labels on the correct end when a span crosses a row. */
   private makeFragment(
     s: ResolvedSpan,
     units: Unit[],
     measures: number[],
     baseline: number,
-    report = true
+    report = true,
+    aboveOverride?: boolean
   ): SpanFragment | undefined {
     const first = units[0].first,
       last = units[units.length - 1].first;
     const starts = s.first.measure >= first,
       ends = s.last.measure <= units[units.length - 1].last;
-    const { kind } = s.spec,
-      above = spanAbove(s.spec);
+    const { kind } = s.spec;
+    const adaptiveTie = this.canChooseTieSide(s);
+    const above = aboveOverride ?? (adaptiveTie
+      ? this.options.preferredTieSide!(this.spec.staves[s.first.staff].id) === 'above'
+      : spanAbove(s.spec));
     const startStaff = this.score.staves[first][s.first.staff],
       endStaff = this.score.staves[last][ends ? s.last.staff : s.first.staff];
     const space = startStaff.space(1),
@@ -1457,7 +1496,7 @@ export class ContinuousLayout {
           .filter(
             (n): n is StaveNote =>
               n instanceof StaveNote &&
-              (n.getStave() === staves[s.first.staff] || n.getStave() === staves[s.last.staff])
+              ((adaptiveTie && report) || n.getStave() === staves[s.first.staff] || n.getStave() === staves[s.last.staff])
           );
       });
       // System text is placed outside the finished curve; it must not push that same curve away.
@@ -1496,7 +1535,8 @@ export class ContinuousLayout {
           );
         fitted = fitSpan(fragment, obstacles);
       }
-      if (!fitted && report) this.diagnostics.push({ code: 'CurveCollision', measures, source: s.spec.id });
+      if (adaptiveTie) fragment.tieCollision = !fitted;
+      else if (!fitted && report) this.diagnostics.push({ code: 'CurveCollision', measures, source: s.spec.id });
     }
     return fragment;
   }

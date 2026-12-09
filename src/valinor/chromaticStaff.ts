@@ -1,4 +1,4 @@
-import { Barline, BarlineType, Category, GraceNoteGroup, isStaveNote, type Stave, type StaveNote } from '../midgard/engine';
+import { Barline, BarlineType, Category, Dot, GraceNoteGroup, isStaveNote, type Stave, type StaveNote } from '../midgard/engine';
 import type { EasyScoreComposition } from '../midgard/engine/easyscore/composition';
 import { MIDI_F3, MIDI_G4 } from '../midgard/specialStaff/geometry';
 import { midgardLedgerKind } from '../midgard/specialStaff/ledgerLines';
@@ -9,6 +9,10 @@ const F = 5;
 const BLUE_BAND_FILL = '#F0F0FF';
 const RED_BAND_FILL = '#FFEEEE';
 const STAFF_LINE_INK = '#000000';
+const LEDGER_END_PADDING = 7;
+const LEDGER_LINE_WIDTH = 2.4;
+const DURATION_DOT_CLEARANCE = 4;
+const DURATION_DOT_SCALE = 1.2;
 const BARLINE_COLOR = '#A4C8A0';
 const BARLINE_WIDTH = 4;
 const BAND_EDGE_REACH_SEMITONES = 1;
@@ -115,6 +119,8 @@ function remapNote(note: StaveNote, bands: StaffBands): void {
     }
   }
 
+  note.renderOptions.strokePx = LEDGER_END_PADDING;
+  note.setLedgerLineStyle({ ...note.getLedgerLineStyle(), lineWidth: LEDGER_LINE_WIDTH });
   // Read the band range after all heads on this staff have contributed to it.
   note.ledgerLinesForHead = (index) => {
     const midi = pitches[index];
@@ -124,6 +130,9 @@ function remapNote(note: StaveNote, bands: StaffBands): void {
   for (let i = modifiers.length - 1; i >= 0; i--) {
     const modifier = modifiers[i];
     if (modifier.getCategory() === Category.Accidental) modifiers.splice(i, 1);
+    if (modifier instanceof Dot && !note.isRest()) {
+      modifier.setAppearance(DURATION_DOT_CLEARANCE, DURATION_DOT_SCALE);
+    }
     if (modifier instanceof GraceNoteGroup) {
       for (const grace of modifier.getGraceNotes()) {
         if (isStaveNote(grace)) remapNote(grace, bands);

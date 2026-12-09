@@ -56,6 +56,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
       groups: [],
       spans,
       tieAppearance: VALINOR_TIE_APPEARANCE,
+      preferredTieSide: (staff) => staff === composition.staves[0]?.id ? 'above' : 'below',
       measureNumbers: false,
       repeatClefs: false,
       measuresPerSystem: MEASURES_PER_COLUMN,

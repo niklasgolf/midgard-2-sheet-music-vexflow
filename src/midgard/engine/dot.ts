@@ -15,6 +15,7 @@ export class Dot extends Modifier {
   }
 
   protected dotShiftY: number;
+  private headClearance = 0;
 
   /** Returns the dots associated to a Note. */
   static getDots(note: Note): Dot[] {
@@ -88,7 +89,7 @@ export class Dot extends Modifier {
 
       // Reset the position of the dot every line.
       if (line !== lastLine || note !== lastNote) {
-        dotShift = maxShiftMap[noteId];
+        dotShift = maxShiftMap[noteId] + dot.headClearance;
       }
 
       if (!note.isRest() && line !== lastLine) {
@@ -141,6 +142,13 @@ export class Dot extends Modifier {
     this.note = note;
     // Keep native font data; parsing CSS here would require a browser document in Node.
     this.setFont(note.fontInfo);
+    return this;
+  }
+
+  /** Set extra room after the notehead and scale the glyph relative to the note font. */
+  setAppearance(headClearance: number, sizeScale: number): this {
+    this.headClearance = headClearance;
+    this.setFontSize(`${this.checkAttachedNote().fontSizeInPixels * sizeScale}px`);
     return this;
   }
 
