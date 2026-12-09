@@ -1392,8 +1392,22 @@ header p {
 }
 
 .valinor-sheet {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
   width: 210mm;
   max-width: 100%;
+}
+
+.valinor-page-number {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  bottom: 1.5cqw;
+  color: #c45a58;
+  font: 2cqw/1 serif; /* 4.2 mm on A4, like the measure numbers. */
+  text-align: center;
+  pointer-events: none;
 }
 
 .valinor-sheet > svg {

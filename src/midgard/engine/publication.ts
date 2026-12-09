@@ -39,9 +39,17 @@ export interface PublicationOptions extends PublicationView {
   /** Configure the native score before the publication lays out and draws it. */
   prepareScore?: (score: EasyScoreComposition) => void;
   /** Put one clockwise-rotated system in each of two columns, left first. */
-  rotatedColumns?: { gutter: number; startInRightColumn?: boolean; labelFirstMeasureEnd?: boolean };
+  rotatedColumns?: {
+    gutter: number;
+    startInRightColumn?: boolean;
+    labelFirstMeasureEnd?: boolean;
+    /** Exceptional columns may shrink separately. Measure numbers here are one-based. */
+    scaleException?: (measures: readonly number[]) => boolean;
+  };
   /** Mark the paper and each rotated column’s occupied region for screen diagnostics. */
   showColumnFootprints?: boolean;
+  /** Reserve ink added after publication, such as a notehead's decorative rim. */
+  columnInkPadding?: (element: SVGGraphicsElement) => number;
   paper?: 'A4' | 'Letter' | { width: number; height: number };
   staffSize?: number;
   margins?: Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>;
@@ -126,6 +134,7 @@ interface RowDrawing {
   insetProfile?: InkProfile;
   measures: number[];
   music: SVGGElement;
+  visibleInk?: DOMRect;
   top: number;
   bottom: number;
   left: number;
@@ -158,7 +167,9 @@ function inkBox(
   el: SVGGraphicsElement,
   context: CanvasRenderingContext2D,
   parts?: DOMRect[],
-  ancestors?: DOMMatrix
+  ancestors?: DOMMatrix,
+  includeStroke = false,
+  inkPadding?: PublicationOptions['columnInkPadding']
 ): DOMRect | undefined {
   // Invisible pointer targets can extend well beyond a modifier's ink. They must not move notes to another system.
   if (el.getAttribute('opacity') === '0') return;
@@ -168,7 +179,7 @@ function inkBox(
   let box: DOMRect;
   if (el.tagName === 'g') {
     const children = Array.from(el.children).flatMap(
-      (c) => inkBox(c as SVGGraphicsElement, context, parts, transform) ?? []
+      (c) => inkBox(c as SVGGraphicsElement, context, parts, transform, includeStroke, inkPadding) ?? []
     );
     if (!children.length) return;
     const x = Math.min(...children.map((c) => c.x)),
@@ -193,6 +204,16 @@ function inkBox(
     // Some browser DOMs return an SVGRect with only x, y, width and height.
     const native = el.getBBox();
     box = new DOMRect(native.x, native.y, native.width, native.height);
+  }
+  if (includeStroke && el.tagName !== 'g') {
+    const style = getComputedStyle(el);
+    const halfStroke = style.stroke === 'none' ? 0 : (parseFloat(style.strokeWidth) || 0) / 2;
+    const pitchPadding = Math.max(halfStroke, inkPadding?.(el) ?? 0);
+    if (pitchPadding || halfStroke) {
+      box = new DOMRect(
+        box.x - halfStroke, box.y - pitchPadding, box.width + 2 * halfStroke, box.height + 2 * pitchPadding
+      );
+    }
   }
   if (![box.x, box.y, box.width, box.height].every(Number.isFinite)) invalidPage('Nonfinite SVG ink bounds.');
   if (parts && el.tagName !== 'g') parts.push(transform ? transformBox(box, transform) : box);
@@ -231,9 +252,11 @@ function splitRows(
   svg: SVGSVGElement,
   rows: ContinuousRow[],
   score: EasyScoreComposition,
-  profileWidth?: number
+  profileWidth?: number,
+  measureStrokedInk = false,
+  inkPadding?: PublicationOptions['columnInkPadding']
 ): RowDrawing[] {
-  const result = rows.map((row) => ({
+  const result: RowDrawing[] = rows.map((row) => ({
     profile: profileWidth ? new InkProfile(0, profileWidth) : undefined,
     insetProfile: profileWidth ? new InkProfile(0, profileWidth) : undefined,
     measures: row.measures,
@@ -263,10 +286,10 @@ function splitRows(
     const el = child as SVGGraphicsElement;
     const parts = profileWidth ? ([] as DOMRect[]) : undefined;
     const mark = customInk(el, score);
-    const ink = inkBox(el, context, parts);
-    return { el, parts, mark, box: mark ? includeInk(ink, mark.bounds) : ink };
+    const ink = inkBox(el, context, parts, undefined, measureStrokedInk, inkPadding);
+    return { el, parts, mark, ink, box: mark ? includeInk(ink, mark.bounds) : ink };
   });
-  for (const { el, parts, mark, box } of elements) {
+  for (const { el, parts, mark, ink, box } of elements) {
     if (!box) continue;
     const { top, bottom } = box;
     // Binary search matters on orchestral scores with thousands of glyph groups.
@@ -279,6 +302,7 @@ function splitRows(
     }
     const direction = el.getAttribute('data-direction-id');
     const row = result[mark?.row ?? (direction === null ? undefined : directionRows.get(direction)) ?? low];
+    if (measureStrokedInk && ink) row.visibleInk = includeInk(row.visibleInk, { x: ink.x, y: ink.y, w: ink.width, h: ink.height });
     // A custom mark can reserve more clearance than its visible drawing occupies.
     if (mark) row.profile?.add(mark.bounds);
     row.top = Math.min(row.top, top);
@@ -564,6 +588,46 @@ function pageSurface(host: HTMLElement, size: Size): SVGSVGElement {
   return svg;
 }
 
+/** Visible score bounds in the rotated column's local coordinate system. */
+function columnInk(r: RowDrawing): DOMRect {
+  const box = r.visibleInk;
+  if (!box || r.insetHeight)
+    return new DOMRect(r.left, 0, r.right - r.left, r.bottom - r.top + r.insetHeight);
+  return new DOMRect(box.x, box.y - r.top, box.width, box.height);
+}
+
+function rotatedPageBreaks(count: number, emptyColumn: number): ReturnType<typeof paginate> {
+  return Array.from({ length: Math.ceil((count + emptyColumn) / 2) }, (_, index) => {
+    const first = Math.max(0, index * 2 - emptyColumn);
+    const end = Math.min((index + 1) * 2 - emptyColumn, count);
+    return { first, end, offsets: Array<number>(end - first).fill(0), overflow: 0, forbiddenTurn: false };
+  });
+}
+
+function columnTimeExtent(row: RowDrawing): number {
+  return row.right - Math.min(0, row.left);
+}
+
+function sharedColumnScale(
+  rows: RowDrawing[],
+  breaks: ReturnType<typeof paginate>,
+  columns: NonNullable<PublicationOptions['rotatedColumns']>,
+  size: Size,
+  firstHeight: number,
+  laterHeight: number
+): number {
+  let scale = size.scale;
+  for (const [index, page] of breaks.entries()) {
+    const regular = rows.slice(page.first, page.end).filter((row) => !columns.scaleException?.(row.measures));
+    if (!regular.length) continue;
+    const available = size.musicWidth - columns.gutter;
+    const width = regular.reduce((sum, row) => sum + columnInk(row).height, 0);
+    const height = (index === 0 ? firstHeight : laterHeight) - 2;
+    scale = Math.min(scale, available / width, ...regular.map((row) => height / columnTimeExtent(row)));
+  }
+  return scale;
+}
+
 /** Mount measured systems at the page planner's offsets and preserve their text and source identity. */
 function buildPages(
   host: HTMLElement,
@@ -574,7 +638,8 @@ function buildPages(
   measured: (RowDrawing & { height: number })[],
   breaks: ReturnType<typeof paginate>,
   diagnostics: PublicationDiagnostic[],
-  normalColumnWidths: ReadonlyMap<number, number>
+  normalColumnWidths: ReadonlyMap<number, number>,
+  standardScale: number
 ): PublicationPage[] {
   const uid = ++nextView;
   return breaks.map((b, index) => {
@@ -591,28 +656,37 @@ function buildPages(
     svg.append(title);
     const f = furniture(svg, size, options, number);
     const heads: HeadOccurrence[] = [];
+    const columns = options.rotatedColumns;
+    const pageRows = measured.slice(b.first, b.end);
+    const regularWidth = pageRows.reduce((sum, row) =>
+      columns?.scaleException?.(row.measures) ? sum : sum + columnInk(row).height * standardScale, 0);
     const systems = b.offsets.map((offset, i) => {
       const r = measured[b.first + i];
-      const columns = options.rotatedColumns;
-      const columnWidth = columns ? (size.musicWidth - columns.gutter) / 2 : 0;
       const columnIndex = index === 0 && columns?.startInRightColumn ? i + 1 : i;
-      const columnLeft = size.margin.left + columnIndex * (columnWidth + (columns?.gutter ?? 0));
+      const occupied = columnInk(r);
       const minX = Math.min(0, r.left);
-      const inkWidth = r.right - minX;
-      const scale = columns
-        ? Math.min(size.scale, (columnWidth - 2) / (r.height / size.scale), (f.height - 2) / inkWidth)
-        : size.scale;
-      const columnInkWidth = (r.height / size.scale) * scale;
-      const x = columns ? columnLeft + (columnWidth + columnInkWidth) / 2 : size.margin.left + scale;
+      const exception = columns?.scaleException?.(r.measures);
+      const scale = columns && exception
+        ? Math.min(
+            standardScale,
+            (size.musicWidth - columns.gutter - regularWidth) / occupied.height,
+            (f.height - 2) / columnTimeExtent(r)
+          )
+        : standardScale;
+      const columnInkWidth = occupied.height * scale;
+      const occupiedRight = columnIndex === 0 ? size.margin.left + columnInkWidth : size.width - size.margin.right;
+      const x = columns ? occupiedRight + occupied.y * scale : size.margin.left + scale;
       const y = columns ? f.top + 1 - minX * scale : f.top + offset;
       const group = node('g', {
         transform: `translate(${x},${y}) ${columns ? 'rotate(90) ' : ''}scale(${scale})`,
         ...(columns && {
           'data-column': columnIndex + 1,
           'data-staff-spacing': normalColumnWidths.has(r.measures[0]) ? 'compact' : 'normal',
-          'data-column-width-mm': r.height,
-          'data-normal-column-width-mm': normalColumnWidths.get(r.measures[0]) ?? r.height,
+          'data-column-width-mm': occupied.height * size.scale,
+          'data-normal-column-width-mm': normalColumnWidths.get(r.measures[0]) ?? occupied.height * size.scale,
           'data-column-scale': scale / size.scale,
+          'data-column-standard-scale': standardScale / size.scale,
+          ...(exception && { 'data-column-scale-exception': '' }),
         }),
         'data-system': r.measures[0],
       });
@@ -640,10 +714,10 @@ function buildPages(
       group.append(r.insets, r.music);
       svg.append(group);
       if (columns && options.showColumnFootprints) {
-        const bounds = group.getBBox();
+        const bounds = occupied;
         const occupiedLeft = x - (bounds.y + bounds.height) * scale;
-        const occupiedRight = x - bounds.y * scale;
-        const edgeShift = columnIndex === 0 ? -occupiedLeft : size.width - occupiedRight;
+        const inkRight = x - bounds.y * scale;
+        const edgeShift = columnIndex === 0 ? -occupiedLeft : size.width - inkRight;
         const edgePreview = node('g', {
           class: 'vf-column-edge-preview',
           style: `--column-edge-shift: ${edgeShift}px`,
@@ -797,19 +871,26 @@ export class Publication {
           ctx.svg,
           layout.rows,
           score,
-          drawingSpec.continuous?.verticalSpacing === 'profile' ? drawingSpec.sheet?.width : undefined
+          drawingSpec.continuous?.verticalSpacing === 'profile' ? drawingSpec.sheet?.width : undefined,
+          !!columns,
+          options.columnInkPadding
         );
         ctx.svg.remove();
         return { score, layout, rows };
       };
       let drawing = drawRows(spec);
       const normalColumnWidths = new Map<number, number>();
+      const emptyColumn = columns?.startInRightColumn ? 1 : 0;
       const compactDistance = spec.continuous?.compactStaffDistance;
       if (columns && compactDistance) {
-        const available = (size.musicWidth - columns.gutter) / 2 - 2;
-        for (const row of drawing.rows) {
-          const width = (row.bottom - row.top) * size.scale;
-          if (width > available) normalColumnWidths.set(row.measures[0], width);
+        const available = size.musicWidth - columns.gutter;
+        for (const page of rotatedPageBreaks(drawing.rows.length, emptyColumn)) {
+          const rows = drawing.rows.slice(page.first, page.end);
+          const widths = rows.map((row) => columnInk(row).height * size.scale);
+          if (widths.reduce((sum, width) => sum + width, 0) <= available) continue;
+          for (const [i, row] of rows.entries()) {
+            if (widths[i] > available / rows.length) normalColumnWidths.set(row.measures[0], widths[i]);
+          }
         }
         if (normalColumnWidths.size) {
           const normalDistance = spec.continuous?.minimumStaffDistance;
@@ -853,13 +934,8 @@ export class Publication {
             upper.insetProfile.sharedHeight(lower.insetProfile, upper.height / size.scale, lower.height / size.scale);
         }
       }
-      const emptyColumn = columns?.startInRightColumn ? 1 : 0;
       const breaks = columns
-        ? Array.from({ length: Math.ceil((measured.length + emptyColumn) / 2) }, (_, index) => {
-            const first = Math.max(0, index * 2 - emptyColumn);
-            const end = Math.min((index + 1) * 2 - emptyColumn, measured.length);
-            return { first, end, offsets: Array<number>(end - first).fill(0), overflow: 0, forbiddenTurn: false };
-          })
+        ? rotatedPageBreaks(measured.length, emptyColumn)
         : paginate(measured, {
         firstHeight: first.height,
         laterHeight: later.height,
@@ -871,7 +947,10 @@ export class Publication {
         preferAfter: new Set(options.preferredTurns),
         forbidAfter: new Set(options.forbiddenTurns),
       });
-      const pages = buildPages(host, size, options, spec, score, measured, breaks, diagnostics, normalColumnWidths);
+      const standardScale = columns
+        ? sharedColumnScale(measured, breaks, columns, size, first.height, later.height)
+        : size.scale;
+      const pages = buildPages(host, size, options, spec, score, measured, breaks, diagnostics, normalColumnWidths, standardScale);
       target.replaceChildren(...pages.map((p) => p.svg));
       return new PublicationResult(pages, diagnostics, { width: size.width, height: size.height });
     } finally {

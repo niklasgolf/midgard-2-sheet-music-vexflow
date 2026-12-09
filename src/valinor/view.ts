@@ -1,6 +1,6 @@
 import { mountTitleSpaceControl, TITLE_SPACE_DEFAULT, type TitleSpaceBlocks } from '../midgard/ui/titleSpaceControl';
 import { prepareTrueTime } from './trueTime';
-import { colorValinorNoteheads, type NoteheadPalette } from './noteheadColors';
+import { colorValinorNoteheads, valinorNoteheadInkPadding, type NoteheadPalette } from './noteheadColors';
 import { prepareStemTargets, readStemOverrides, saveStemOverride, updateStemOverride, type StemChoice, type StemOverride } from './stemOverrides';
 import type { Song } from '../midgard/song/types';
 import { createChromaticStaves } from './chromaticStaff';
@@ -11,10 +11,11 @@ import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 
 // Temporary screen overlay for comparing occupied and unused paper.
 const SHOW_COLUMN_FOOTPRINTS = true;
-const STAFF_SIZE_MM = 8.5;
+const STAFF_SIZE_MM = 9;
+const etudeScaleTrials = new WeakSet<Song>();
 const MEASURES_PER_COLUMN = 4;
 
-function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks): void {
+function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks, palette: NoteheadPalette): void {
   const composition = song.music.composition as EasyScoreCompositionSpec;
   const graceIds = new Set<string>();
   for (const stave of song.music.composition.staves) {
@@ -67,12 +68,15 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
   }).render(target, {
     paper: 'A4',
     showColumnFootprints: SHOW_COLUMN_FOOTPRINTS,
+    columnInkPadding: (element) => valinorNoteheadInkPadding(element, palette),
     rotatedColumns: {
-      gutter: 8,
+      gutter: 4,
+      // Temporary exception for this Étude, wherever these four measures land.
+      scaleException: (measures) => etudeScaleTrials.has(song) && measures.length === 4 && measures[0] === 43,
       startInRightColumn: titleSpace === MEASURES_PER_COLUMN,
       labelFirstMeasureEnd: true,
     },
-    margins: { top: 8, right: 10, bottom: 8, left: 10 },
+    margins: { top: 8, right: 2, bottom: 8, left: 2 },
     showTitleBlock: false,
     prepareScore: (score) => {
       // Attach only to the opening stave, outside the repeated key-signature state.
@@ -84,7 +88,6 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
     staffSize: STAFF_SIZE_MM,
     title: song.header.title,
     subtitle: song.header.composer,
-    pageNumbers: true,
   });
   for (const note of target.querySelectorAll<SVGGElement>('.vf-stavenote[data-vf-id]')) {
     const id = note.dataset.vfId?.replace(/^vf-/, '');
@@ -117,17 +120,22 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
   print.addEventListener('click', () => window.print());
   function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
     const next = document.createElement('div');
-    renderScore(next, song, overrides, titleSpaceControl.getBlocks());
+    const noteheadPalette = palette.value as NoteheadPalette;
+    renderScore(next, song, overrides, titleSpaceControl.getBlocks(), noteheadPalette);
     print.disabled = !next.childElementCount;
-    const sheets = [...next.children].map((svg) => {
+    const sheets = [...next.children].map((svg, index) => {
       const sheet = document.createElement('div');
       sheet.className = 'valinor-sheet';
       sheet.classList.toggle('valinor-sheet--footprints', SHOW_COLUMN_FOOTPRINTS);
-      sheet.append(svg);
+      const pageNumber = document.createElement('div');
+      pageNumber.className = 'valinor-page-number';
+      pageNumber.textContent = String(index + 1);
+      pageNumber.setAttribute('aria-hidden', 'true');
+      sheet.append(svg, pageNumber);
       return sheet;
     });
     pages.replaceChildren(...sheets);
-    colorValinorNoteheads(pages, song, palette.value as NoteheadPalette);
+    colorValinorNoteheads(pages, song, noteheadPalette);
   }
   const buttons = [...app.querySelectorAll<HTMLButtonElement>('[data-score-view-button]')];
   for (const button of buttons) {
@@ -247,6 +255,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(xmlText));
       const scoreId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
       const { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
+      if (useSavedEtude) etudeScaleTrials.add(song);
       if (useSavedEtude && savedEtude) {
         const saved = new Map(savedEtude.music.composition.fingerings?.map((row) => [`${row.noteId}:${row.headIndex}`, row]));
         for (const row of song.music.composition.fingerings ?? []) {

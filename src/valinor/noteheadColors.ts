@@ -1,6 +1,6 @@
 import { buildFingeringDisplayLookup } from '../midgard/song/fingering';
 import type { Song } from '../midgard/song/types';
-import { fingerFillForPalette } from '../midgard/specialStaff/handColors';
+import { fingerFillForPalette, MIDGARD_NOTEHEAD_OUTLINE_WIDTH } from '../midgard/specialStaff/handColors';
 import { applyInwardNoteheadRim } from '../midgard/specialStaff/notePresentation';
 
 // Exact notehead colors sampled from the original printed score PDF.
@@ -10,6 +10,19 @@ const CLASSIC_PRINT_OVERRIDES: Readonly<Record<string, string>> = {
 };
 
 export type NoteheadPalette = 'classic-colors' | 'new-colors' | 'off';
+
+function isPitchedHead(element: Element): boolean {
+  const codepoint = element.textContent?.trim().codePointAt(0);
+  return codepoint !== undefined && codepoint >= 0xe0a0 && codepoint <= 0xe0af;
+}
+
+/** Measure the rim added after publication and leave a little room around an outermost head. */
+export function valinorNoteheadInkPadding(element: SVGGraphicsElement, palette: NoteheadPalette): number {
+  if (element.localName !== 'text' || !element.closest('.vf-notehead') || !isPitchedHead(element)) return 0;
+  const grace = /-g\d+$/.test(element.closest('.vf-stavenote')?.id ?? '');
+  const rim = palette === 'off' ? 0 : MIDGARD_NOTEHEAD_OUTLINE_WIDTH * (grace ? 0.6 : 1) / 2;
+  return rim + 3;
+}
 
 export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: NoteheadPalette): void {
   if (palette === 'off') return;
@@ -22,8 +35,7 @@ export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: 
     );
     for (const [index, head] of Array.from(heads).entries()) {
       // Only pitched SMuFL heads. Leave dots, rests, ledger lines and stem ink alone.
-      const codepoint = head.textContent?.trim().codePointAt(0);
-      if (codepoint === undefined || codepoint < 0xe0a0 || codepoint > 0xe0af) continue;
+      if (!isPitchedHead(head)) continue;
       const finger = fingers.get(id)?.get(index);
       const printFill = palette === 'classic-colors' && finger ? CLASSIC_PRINT_OVERRIDES[finger] : undefined;
       applyInwardNoteheadRim(head, printFill ?? fingerFillForPalette(finger, palette), grace ? 0.6 : 1);
