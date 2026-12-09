@@ -39,7 +39,7 @@ export interface PublicationOptions extends PublicationView {
   /** Configure the native score before the publication lays out and draws it. */
   prepareScore?: (score: EasyScoreComposition) => void;
   /** Put one clockwise-rotated system in each of two columns, left first. */
-  rotatedColumns?: { gutter: number; startInRightColumn?: boolean };
+  rotatedColumns?: { gutter: number; startInRightColumn?: boolean; labelFirstMeasureEnd?: boolean };
   /** Mark the paper and each rotated column’s occupied region for screen diagnostics. */
   showColumnFootprints?: boolean;
   paper?: 'A4' | 'Letter' | { width: number; height: number };
@@ -658,6 +658,24 @@ function buildPages(
         }));
         group.replaceWith(edgePreview);
         edgePreview.append(group);
+      }
+      const startsBelowTitleSpace = index === 0 && columnIndex === 0 && !!spec.continuous?.leadingMeasureSlots;
+      if (columns?.labelFirstMeasureEnd && r.measures[0] > 1 && !startsBelowTitleSpace) {
+        const bar = r.music.querySelector(`[data-closes-measure="${r.measures[0]}"] > rect`);
+        if (bar) {
+          const time = Number(bar.getAttribute('x')) - 1 / scale;
+          const center = Number(bar.getAttribute('y')) + Number(bar.getAttribute('height')) / 2;
+          const label = node('text', {
+            class: 'vf-column-measure-number',
+            transform: `translate(${time},${center}) rotate(-90)`,
+            'text-anchor': 'middle',
+            'dominant-baseline': 'alphabetic',
+            'font-size': 4.2 / scale,
+            fill: `color-mix(in srgb, ${bar.getAttribute('fill') ?? 'currentColor'}, white 35%)`,
+          });
+          label.textContent = String(r.measures[0] - 1);
+          r.music.append(label);
+        }
       }
       if (!columns && (r.left < -1.001 || x + r.right * scale > size.width - size.margin.right + 0.001))
         diagnostics.push({

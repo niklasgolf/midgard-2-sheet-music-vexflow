@@ -55,7 +55,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
       ...continuous,
       groups: [],
       spans,
-      measureNumbers: true,
+      measureNumbers: false,
       repeatClefs: false,
       measuresPerSystem: MEASURES_PER_COLUMN,
       leadingMeasureSlots: titleSpace % MEASURES_PER_COLUMN,
@@ -67,7 +67,11 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
   }).render(target, {
     paper: 'A4',
     showColumnFootprints: SHOW_COLUMN_FOOTPRINTS,
-    rotatedColumns: { gutter: 8, startInRightColumn: titleSpace === MEASURES_PER_COLUMN },
+    rotatedColumns: {
+      gutter: 8,
+      startInRightColumn: titleSpace === MEASURES_PER_COLUMN,
+      labelFirstMeasureEnd: true,
+    },
     margins: { top: 8, right: 10, bottom: 8, left: 10 },
     showTitleBlock: false,
     prepareScore: (score) => {

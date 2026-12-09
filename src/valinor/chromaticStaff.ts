@@ -144,6 +144,7 @@ function replacePlainBarlines(
         context.save();
         const group = context.openGroup('valinor-barline');
         group?.setAttribute('data-barline-edge', isOpening ? 'top' : isColumnEdge ? 'bottom' : 'between');
+        if (!isOpening) group?.setAttribute('data-closes-measure', String(measure));
         context.setFillStyle(BARLINE_COLOR);
         context.fillRect(x, top, BARLINE_WIDTH, bottom - top);
         context.closeGroup();
