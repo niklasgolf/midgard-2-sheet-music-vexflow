@@ -1,3 +1,5 @@
+import { mountTitleSpaceControl, TITLE_SPACE_DEFAULT, type TitleSpaceBlocks } from '../midgard/ui/titleSpaceControl';
+import { prepareTrueTime } from './trueTime';
 import { colorValinorNoteheads, type NoteheadPalette } from './noteheadColors';
 import { prepareStemTargets, readStemOverrides, saveStemOverride, updateStemOverride, type StemChoice, type StemOverride } from './stemOverrides';
 import type { Song } from '../midgard/song/types';
@@ -7,9 +9,12 @@ import { convertMusicXmlScoreToSong } from '../midgard/musicxml/convert';
 import { interpretMusicXml } from '../midgard/musicxml/interpret';
 import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 
-const STAFF_SIZE_MM = 6.5;
+// Temporary screen overlay for comparing occupied and unused paper.
+const SHOW_COLUMN_FOOTPRINTS = true;
+const STAFF_SIZE_MM = 8.5;
+const MEASURES_PER_COLUMN = 4;
 
-function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
+function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks): void {
   const composition = song.music.composition as EasyScoreCompositionSpec;
   const graceIds = new Set<string>();
   for (const stave of song.music.composition.staves) {
@@ -29,29 +34,47 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
   const continuous = composition.continuous;
   const spans = continuous?.spans?.filter(({ from, to }) => !graceIds.has(from) && !graceIds.has(to));
   const chromatic = createChromaticStaves();
+  const openingKey = composition.staves[0]?.measures[0]?.key ?? composition.staves[0]?.key ?? 'C';
   let stemTargets: ReturnType<typeof prepareStemTargets>;
   const publication = new Publication({
     ...composition,
     // The staff encodes sounding pitch. Written spellings remain in the note keys.
     accidentals: 'literal',
-    staves: composition.staves.map((staff) => ({
+    staves: composition.staves.map((staff, staffIndex) => ({
       ...staff,
       key: 'C',
-      measures: staff.measures.map((measure) => ({ ...measure, key: 'C' })),
+      showTimeSignature: false,
+      measures: staff.measures.map((measure, measureIndex) => ({
+        ...measure,
+        key: 'C',
+        showTimeSignature: staffIndex === 0 && measureIndex === 0,
+      })),
     })),
     system: { ...composition.system, spaceBetweenStaves: 7 },
     continuous: {
       ...continuous,
+      groups: [],
       spans,
       measureNumbers: true,
+      repeatClefs: false,
+      measuresPerSystem: MEASURES_PER_COLUMN,
+      leadingMeasureSlots: titleSpace % MEASURES_PER_COLUMN,
       verticalSpacing: 'profile',
       inkBounds: chromatic.inkBounds,
       minimumStaffDistance: chromatic.minimumStaffDistance,
+      compactStaffDistance: chromatic.compactStaffDistance,
     },
   }).render(target, {
     paper: 'A4',
+    showColumnFootprints: SHOW_COLUMN_FOOTPRINTS,
+    rotatedColumns: { gutter: 8, startInRightColumn: titleSpace === MEASURES_PER_COLUMN },
+    margins: { top: 8, right: 10, bottom: 8, left: 10 },
+    showTitleBlock: false,
     prepareScore: (score) => {
+      // Attach only to the opening stave, outside the repeated key-signature state.
+      score.staves[0]?.[1]?.setKeySignature(openingKey);
       chromatic.prepareScore(score);
+      prepareTrueTime(score, composition.staves);
       stemTargets = prepareStemTargets(score, overrides, STAFF_SIZE_MM);
     },
     staffSize: STAFF_SIZE_MM,
@@ -76,10 +99,30 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
   const status = view.querySelector<HTMLElement>('[role="status"]')!;
   const input = view.querySelector<HTMLInputElement>('input')!;
   const palette = view.querySelector<HTMLSelectElement>('.valinor-palette select')!;
+  const print = view.querySelector<HTMLButtonElement>('.valinor-print')!;
+  const titleSpaceControl = mountTitleSpaceControl({
+    libraryRow: view.querySelector<HTMLElement>('.valinor-page-controls')!,
+    initial: TITLE_SPACE_DEFAULT,
+    pageLabel: 'Valinor',
+    onChange: () => {
+      if (!displayedScore) return;
+      renderPages(displayedScore.song, displayedScore.overrides);
+      updateEditor();
+    },
+  });
+  print.addEventListener('click', () => window.print());
   function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
     const next = document.createElement('div');
-    renderScore(next, song, overrides);
-    pages.replaceChildren(...next.childNodes);
+    renderScore(next, song, overrides, titleSpaceControl.getBlocks());
+    print.disabled = !next.childElementCount;
+    const sheets = [...next.children].map((svg) => {
+      const sheet = document.createElement('div');
+      sheet.className = 'valinor-sheet';
+      sheet.classList.toggle('valinor-sheet--footprints', SHOW_COLUMN_FOOTPRINTS);
+      sheet.append(svg);
+      return sheet;
+    });
+    pages.replaceChildren(...sheets);
     colorValinorNoteheads(pages, song, palette.value as NoteheadPalette);
   }
   const buttons = [...app.querySelectorAll<HTMLButtonElement>('[data-score-view-button]')];

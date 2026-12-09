@@ -2379,6 +2379,12 @@ async function main(): Promise<void> {
         <button type="button" data-stem-choice="down">Down</button>
         <button type="button" data-separate-beam aria-pressed="false">Separate beam</button>
       </div>
+      <div class="valinor-page-controls app-chrome">
+        <div class="a4-print-bar">
+          <span class="a4-print-label">Print</span>
+          <button type="button" class="a4-print-btn valinor-print" disabled>Valinor pages</button>
+        </div>
+      </div>
       <p role="status"></p>
       <div class="valinor-pages"></div>
     </section>

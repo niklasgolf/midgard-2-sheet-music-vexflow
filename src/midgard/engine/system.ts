@@ -77,6 +77,8 @@ export class System extends Element {
 
   protected options!: Required<SystemOptions>;
   private requestedStaffDistance?: number;
+  /** Optional positioning pass on the formatted tick contexts of a fixed-width system. */
+  public positionTicks?: () => void;
   protected factory!: Factory;
   protected formatter?: Formatter;
   protected startX?: number;
@@ -379,11 +381,11 @@ export class System extends Element {
       if (!this.options.autoWidth) justifyWidth -= row?.endPadding ?? 0;
       formatter.format(this.partVoices, this.options.noJustification ? 0 : justifyWidth, this.options.formatOptions);
     }
-    formatter.postFormat();
-
     for (let i = 0; i < this.options.formatIterations; i++) {
       formatter.tune(optionsDetails);
     }
+    if (!this.options.autoWidth) this.positionTicks?.();
+    formatter.postFormat();
 
     this.startX = startX;
     this.debugNoteMetricsYs = debugNoteMetricsYs;

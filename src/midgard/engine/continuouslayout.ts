@@ -69,6 +69,12 @@ export interface ContinuousBoundary {
   keepRest?: boolean;
 }
 export interface ContinuousOptions {
+  /** Repeat clefs at system starts when there is no written clef change. */
+  repeatClefs?: boolean;
+  /** Fixed number of equal-width measure slots per system. */
+  measuresPerSystem?: number;
+  /** Reserve empty measure slots before the first system. */
+  leadingMeasureSlots?: number;
   /** Opening blocks above the first system and extra horizontal indent before its connector. */
   opening?: ScoreOpening;
   /** Align lead harmonies and verses across each printed system and continue their connectors across breaks. */
@@ -78,7 +84,9 @@ export interface ContinuousOptions {
   /** Extra measured ink on this stave, in current score coordinates. Measure numbers are one-based. */
   inkBounds?: (stave: Stave, measure: number) => readonly Bounds[];
   /** Minimum distance between adjacent staff origins across a complete system. */
-  minimumStaffDistance?: (upper: readonly Stave[], lower: readonly Stave[]) => number;
+  minimumStaffDistance?: (upper: readonly Stave[], lower: readonly Stave[], firstMeasure: number) => number;
+  /** Alternative minimum used when a rotated column exceeds its available width. */
+  compactStaffDistance?: NonNullable<ContinuousOptions['minimumStaffDistance']>;
   /** Reflow staff-local measure grids on a common rhythmic timeline. */
   independentMeters?: boolean;
   mode?: 'balanced' | 'greedy';
@@ -289,7 +297,9 @@ export class ContinuousLayout {
         const start: StaveModifier[] = [],
           end: StaveModifier[] = [];
         const present = (category: string) => stave.getModifiers(Position.BEGIN, category).length > 0;
-        if (!present(Clef.CATEGORY)) start.push(new Clef(state.clef));
+        if ((i === 0 || this.options.repeatClefs !== false) && !present(Clef.CATEGORY)) {
+          start.push(new Clef(state.clef));
+        }
         if (state.clef !== 'tab' && state.key !== 'C' && !present(KeySignature.CATEGORY))
           start.push(new KeySignature(state.key));
         // Meter is carried silently at a repeated row start. Explicit changes remain native modifiers.
@@ -732,6 +742,14 @@ export class ContinuousLayout {
     for (const { upper, lower } of eighths) linkSplitStem(upper, lower);
     for (const span of this.spans) span.beam?.clearRows();
     const units = this.units(options.measurePadding);
+    const count = this.options.measuresPerSystem;
+    if (count !== undefined && (!Number.isSafeInteger(count) || count < 1)) invalid('Invalid measures per system.');
+    const fixedWidth = count && units.length
+      ? (options.width - Math.max(...units.map((unit) => this.indent(unit.first))) - (count - 1) * options.measureGap) / count
+      : undefined;
+    const leadingSlots = this.options.leadingMeasureSlots ?? 0;
+    if (!Number.isSafeInteger(leadingSlots) || leadingSlots < 0 || (leadingSlots > 0 && (!count || leadingSlots >= count)))
+      invalid('Invalid leading measure slots.');
     const padding = new Map<System, number>();
     do {
       for (const span of this.spans) span.beam?.clearRows();
@@ -745,7 +763,12 @@ export class ContinuousLayout {
       // A multi-bar publication inset inherits the host barlines and must keep the supplied widths.
       const groups = alignedWidths
         ? [units.map((_, i) => i)]
-        : chooseSystemBreaks(
+        : count
+          ? Array.from({ length: Math.ceil((units.length + leadingSlots) / count) }, (_, row) => {
+              const first = Math.max(0, row * count - leadingSlots);
+              return units.slice(first, (row + 1) * count - leadingSlots).map((_, i) => first + i);
+            })
+          : chooseSystemBreaks(
             units,
             options.width,
             options.measureGap,
@@ -758,14 +781,16 @@ export class ContinuousLayout {
           indices.map((i) => units[i]),
           options,
           y,
-          alignedWidths
+          alignedWidths,
+          fixedWidth,
+          indices[0] === 0 && fixedWidth !== undefined ? leadingSlots * (fixedWidth + options.measureGap) : 0
         );
         const profile = this.rowInk.get(row);
         this.score.sheet.alignSticking(row, profile && ((box) => profile.add(box, -row.y)));
         this.rows.push(row);
         y = row.y + row.height + options.rowGap;
       }
-    } while (!alignedWidths && reserveChordSpacing(this.rows, padding));
+    } while (!alignedWidths && !count && reserveChordSpacing(this.rows, padding));
     for (const s of this.spans) {
       const parts = this.fragments.filter((f) => f.id === s.spec.id);
       if (s.spec.string !== undefined) this.fitTabCurveRows(s, parts);
@@ -1051,7 +1076,9 @@ export class ContinuousLayout {
     units: Unit[],
     options: Required<SheetOptions>,
     y: number,
-    alignedWidths?: readonly number[]
+    alignedWidths?: readonly number[],
+    fixedWidth?: number,
+    leadingWidth = 0
   ): ContinuousRow {
     const first = units[0].first,
       last = units[units.length - 1].last;
@@ -1069,7 +1096,7 @@ export class ContinuousLayout {
       this.options.independentMeters ? this.score.voices[u.first][0][0].getTotalTicks().value() : 1
     );
     const extra = options.justify ? Math.max(0, options.width - minimum) / weights.reduce((sum, w) => sum + w, 0) : 0;
-    let x = options.x + indent;
+    let x = options.x + indent + leadingWidth;
     const profiles =
       this.options.verticalSpacing === 'profile'
         ? this.spec.staves.map(() => new InkProfile(options.x, options.width))
@@ -1085,7 +1112,7 @@ export class ContinuousLayout {
       const chordPadding = end ? 0 : u.after;
       const endPadding = this.install(u.first, u.last, begin, end) + chordPadding;
       const minimumWidth = u.width + chordPadding + (begin ? u.start : 0) + (end ? u.end : 0);
-      const width = alignedWidths?.[u.first] ?? minimumWidth + extra * weights[k];
+      const width = alignedWidths?.[u.first] ?? fixedWidth ?? minimumWidth + extra * weights[k];
       if (alignedWidths) measureOverflow = Math.max(measureOverflow, minimumWidth - width);
       sys.setWidth(width).format({ endPadding, deferStaffSpacing: !!profiles });
       for (let j = 1; j < visible.length; j++) {
@@ -1182,7 +1209,8 @@ export class ContinuousLayout {
         b = visible[j];
       const minimumDistance = this.options.minimumStaffDistance?.(
         positions.map(({ sys }) => sys.getStaves()[a]),
-        positions.map(({ sys }) => sys.getStaves()[b])
+        positions.map(({ sys }) => sys.getStaves()[b]),
+        first + 1
       ) ?? 0;
       const inkDistance = (profiles ? profiles[a].distance(profiles[b]) : limits[a].bottom - limits[b].top) + 8;
       offsets[b] = offsets[a] + Math.max(offsets[b], minimumDistance, inkDistance);
@@ -1232,7 +1260,7 @@ export class ContinuousLayout {
       width: x - options.measureGap - options.x,
       height: rowHeight,
       ...(openingHeight && { openingHeight }),
-      overflow: Math.max(measureOverflow, opening?.overflow ?? 0, minimum - options.width),
+      overflow: Math.max(measureOverflow, opening?.overflow ?? 0, fixedWidth === undefined ? minimum - options.width : 0),
       measures,
       visibleStaves: visible.map((j) => this.spec.staves[j].id),
       restGroups: units

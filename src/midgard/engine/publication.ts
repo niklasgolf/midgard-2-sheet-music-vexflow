@@ -38,11 +38,16 @@ export interface PublicationOptions extends PublicationView {
   noteHooks?: readonly CommitHook[];
   /** Configure the native score before the publication lays out and draws it. */
   prepareScore?: (score: EasyScoreComposition) => void;
+  /** Put one clockwise-rotated system in each of two columns, left first. */
+  rotatedColumns?: { gutter: number; startInRightColumn?: boolean };
+  /** Mark the paper and each rotated column’s occupied region for screen diagnostics. */
+  showColumnFootprints?: boolean;
   paper?: 'A4' | 'Letter' | { width: number; height: number };
   staffSize?: number;
   margins?: Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>;
   title?: string;
   subtitle?: string;
+  showTitleBlock?: boolean;
   header?: string;
   footer?: string;
   pageNumbers?: boolean;
@@ -320,8 +325,8 @@ function furniture(host: SVGElement, size: Size, o: PublicationOptions, number: 
     overflow ||= box.width > musicWidth;
     return box;
   }
-  if (number === 1 && o.title) y += place(o.title, 7, y, 'center').height + 2;
-  if (number === 1 && o.subtitle) y += place(o.subtitle, 4, y, 'center').height + 2;
+  if (number === 1 && o.showTitleBlock !== false && o.title) y += place(o.title, 7, y, 'center').height + 2;
+  if (number === 1 && o.showTitleBlock !== false && o.subtitle) y += place(o.subtitle, 4, y, 'center').height + 2;
   if (number > 1 && o.header) y += place(o.header, 3.5, y, 'left').height + 2;
   if (y !== margin.top) y += 3;
   let end = size.height - margin.bottom;
@@ -568,13 +573,19 @@ function buildPages(
   score: EasyScoreComposition,
   measured: (RowDrawing & { height: number })[],
   breaks: ReturnType<typeof paginate>,
-  diagnostics: PublicationDiagnostic[]
+  diagnostics: PublicationDiagnostic[],
+  normalColumnWidths: ReadonlyMap<number, number>
 ): PublicationPage[] {
   const uid = ++nextView;
   return breaks.map((b, index) => {
     const number = index + 1;
     const svg = pageSurface(host, size);
-    svg.append(node('rect', { width: size.width, height: size.height, fill: 'white' }));
+    svg.append(node('rect', {
+      width: size.width,
+      height: size.height,
+      fill: 'white',
+      ...(options.showColumnFootprints && { class: 'vf-footprint-paper' }),
+    }));
     const title = node('title');
     title.textContent = (options.title ?? 'Score') + ' · ' + number;
     svg.append(title);
@@ -582,19 +593,42 @@ function buildPages(
     const heads: HeadOccurrence[] = [];
     const systems = b.offsets.map((offset, i) => {
       const r = measured[b.first + i];
-      const x = size.margin.left + size.scale,
-        y = f.top + offset;
+      const columns = options.rotatedColumns;
+      const columnWidth = columns ? (size.musicWidth - columns.gutter) / 2 : 0;
+      const columnIndex = index === 0 && columns?.startInRightColumn ? i + 1 : i;
+      const columnLeft = size.margin.left + columnIndex * (columnWidth + (columns?.gutter ?? 0));
+      const minX = Math.min(0, r.left);
+      const inkWidth = r.right - minX;
+      const scale = columns
+        ? Math.min(size.scale, (columnWidth - 2) / (r.height / size.scale), (f.height - 2) / inkWidth)
+        : size.scale;
+      const columnInkWidth = (r.height / size.scale) * scale;
+      const x = columns ? columnLeft + (columnWidth + columnInkWidth) / 2 : size.margin.left + scale;
+      const y = columns ? f.top + 1 - minX * scale : f.top + offset;
       const group = node('g', {
-        transform: `translate(${x},${y}) scale(${size.scale})`,
+        transform: `translate(${x},${y}) ${columns ? 'rotate(90) ' : ''}scale(${scale})`,
+        ...(columns && {
+          'data-column': columnIndex + 1,
+          'data-staff-spacing': normalColumnWidths.has(r.measures[0]) ? 'compact' : 'normal',
+          'data-column-width-mm': r.height,
+          'data-normal-column-width-mm': normalColumnWidths.get(r.measures[0]) ?? r.height,
+          'data-column-scale': scale / size.scale,
+        }),
         'data-system': r.measures[0],
       });
       r.music.setAttribute('transform', `translate(0,${r.insetHeight - r.top})`);
       // Page coordinates include the actual page break, staff size, furniture and space reserved for insets.
       for (const head of [...r.heads, ...r.insetHeads]) {
         const inset = head.reference !== undefined;
-        const originY = inset ? y : y + size.scale * (r.insetHeight - r.top);
+        const localY = inset ? 0 : r.insetHeight - r.top;
+        const placed = placedHead(head, 0, localY * scale, scale);
+        const box = placed.bounds;
+        const bounds = columns
+          ? { x: x - box.y - box.h, y: y + box.x, w: box.h, h: box.w }
+          : { ...box, x: x + box.x, y: y + box.y };
         heads.push({
-          ...placedHead(head, x, originY, size.scale),
+          ...placed,
+          bounds,
           ...(inset && { staff: spec.staves[0].id }),
           system: b.first + i + 1,
           page: number,
@@ -605,14 +639,43 @@ function buildPages(
         r.music.querySelector('.vf-score-opening')?.setAttribute('transform', `translate(0,${-r.insetHeight})`);
       group.append(r.insets, r.music);
       svg.append(group);
-      if (r.left < -1.001 || x + r.right * size.scale > size.width - size.margin.right + 0.001)
+      if (columns && options.showColumnFootprints) {
+        const bounds = group.getBBox();
+        const occupiedLeft = x - (bounds.y + bounds.height) * scale;
+        const occupiedRight = x - bounds.y * scale;
+        const edgeShift = columnIndex === 0 ? -occupiedLeft : size.width - occupiedRight;
+        const edgePreview = node('g', {
+          class: 'vf-column-edge-preview',
+          style: `--column-edge-shift: ${edgeShift}px`,
+        });
+        group.prepend(node('rect', {
+          x: bounds.x,
+          y: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+          fill: 'white',
+          class: 'vf-column-footprint',
+        }));
+        group.replaceWith(edgePreview);
+        edgePreview.append(group);
+      }
+      if (!columns && (r.left < -1.001 || x + r.right * scale > size.width - size.margin.right + 0.001))
         diagnostics.push({
           code: 'SystemOverflow',
           page: number,
           measures: r.measures,
           detail: 'Ink outside the music width.',
         });
-      return { measures: r.measures, x, y, width: (r.right - r.left) * size.scale, height: r.height };
+      if (columns) {
+        return {
+          measures: r.measures,
+          x: x - columnInkWidth,
+          y: y + r.left * scale,
+          width: columnInkWidth,
+          height: (r.right - r.left) * scale,
+        };
+      }
+      return { measures: r.measures, x, y, width: (r.right - r.left) * scale, height: r.height };
     });
     const measures = systems.flatMap((s) => s.measures);
     const systemStarts = new Set(systems.map((s) => s.measures[0]));
@@ -686,21 +749,65 @@ export class Publication {
           this.source.continuous?.splitChords?.length)
           ? sourceLocator(this.source, () => compose(host, this.source, options.noteHooks).score)
           : undefined;
+      const surface = pageSurface(host, size);
+      const first = furniture(surface, size, options, 1);
+      first.group.remove();
+      const later = furniture(surface, size, options, 2);
+      surface.remove();
+      const columns = options.rotatedColumns;
+      if (columns && (!Number.isFinite(columns.gutter) || columns.gutter < 0 ||
+          size.musicWidth - columns.gutter <= 4 || Math.min(first.height, later.height) <= 2)) {
+        invalidPage('The margins and gutter leave no space for rotated columns.');
+      }
       // A one-unit inset keeps edge strokes inside the requested margin.
-      const width = size.musicWidth / size.scale - 2;
+      const width = (columns ? Math.min(first.height, later.height) - 2 : size.musicWidth) / size.scale - 2;
       const spec = projectScore(this.source, options, width, locate, (id, measures) =>
         diagnostics.push({ code: 'ExcludedAnchor', measures, detail: id })
       );
-      const { ctx, factory, score } = compose(host, spec, options.noteHooks);
-      options.prepareScore?.(score);
-      if (options.condense)
-        markCondensedPlayers(
+      const drawRows = (drawingSpec: EasyScoreCompositionSpec) => {
+        const { ctx, factory, score } = compose(host, drawingSpec, options.noteHooks);
+        options.prepareScore?.(score);
+        if (options.condense)
+          markCondensedPlayers(
+            score,
+            drawingSpec.staves.findIndex((s) => s.id === options.condense!.players[0]),
+            options.condense
+          );
+        factory.draw();
+        const layout = score.sheet.getContinuousLayout()!;
+        const rows = splitRows(
+          ctx.svg,
+          layout.rows,
           score,
-          spec.staves.findIndex((s) => s.id === options.condense!.players[0]),
-          options.condense
+          drawingSpec.continuous?.verticalSpacing === 'profile' ? drawingSpec.sheet?.width : undefined
         );
-      factory.draw();
-      const layout = score.sheet.getContinuousLayout()!;
+        ctx.svg.remove();
+        return { score, layout, rows };
+      };
+      let drawing = drawRows(spec);
+      const normalColumnWidths = new Map<number, number>();
+      const compactDistance = spec.continuous?.compactStaffDistance;
+      if (columns && compactDistance) {
+        const available = (size.musicWidth - columns.gutter) / 2 - 2;
+        for (const row of drawing.rows) {
+          const width = (row.bottom - row.top) * size.scale;
+          if (width > available) normalColumnWidths.set(row.measures[0], width);
+        }
+        if (normalColumnWidths.size) {
+          const normalDistance = spec.continuous?.minimumStaffDistance;
+          drawing = drawRows({
+            ...spec,
+            continuous: {
+              ...spec.continuous,
+              minimumStaffDistance: (upper, lower, firstMeasure) =>
+                normalColumnWidths.has(firstMeasure)
+                  ? compactDistance(upper, lower, firstMeasure)
+                  : normalDistance?.(upper, lower, firstMeasure) ?? 0,
+            },
+          });
+        }
+      }
+      const { score, layout, rows: allRows } = drawing;
       for (const d of layout.diagnostics)
         diagnostics.push({
           code: d.code === 'RowOverflow' ? 'SystemOverflow' : 'Engraving',
@@ -708,12 +815,6 @@ export class Publication {
           detail: d.source ? d.code + ' ' + d.source : d.code,
         });
       const passage = options.condense?.measures;
-      const allRows = splitRows(
-        ctx.svg,
-        layout.rows,
-        score,
-        spec.continuous?.verticalSpacing === 'profile' ? spec.sheet?.width : undefined
-      );
       for (const head of collectHeads(score, spec.staves, { players: options.condense?.players }))
         allRows[head.system - 1].heads.push(head);
       const rows = allRows.filter(
@@ -734,12 +835,14 @@ export class Publication {
             upper.insetProfile.sharedHeight(lower.insetProfile, upper.height / size.scale, lower.height / size.scale);
         }
       }
-      const surface = pageSurface(host, size);
-      const first = furniture(surface, size, options, 1);
-      first.group.remove();
-      const later = furniture(surface, size, options, 2);
-      surface.remove();
-      const breaks = paginate(measured, {
+      const emptyColumn = columns?.startInRightColumn ? 1 : 0;
+      const breaks = columns
+        ? Array.from({ length: Math.ceil((measured.length + emptyColumn) / 2) }, (_, index) => {
+            const first = Math.max(0, index * 2 - emptyColumn);
+            const end = Math.min((index + 1) * 2 - emptyColumn, measured.length);
+            return { first, end, offsets: Array<number>(end - first).fill(0), overflow: 0, forbiddenTurn: false };
+          })
+        : paginate(measured, {
         firstHeight: first.height,
         laterHeight: later.height,
         gap: size.gap,
@@ -750,7 +853,7 @@ export class Publication {
         preferAfter: new Set(options.preferredTurns),
         forbidAfter: new Set(options.forbiddenTurns),
       });
-      const pages = buildPages(host, size, options, spec, score, measured, breaks, diagnostics);
+      const pages = buildPages(host, size, options, spec, score, measured, breaks, diagnostics, normalColumnWidths);
       target.replaceChildren(...pages.map((p) => p.svg));
       return new PublicationResult(pages, diagnostics, { width: size.width, height: size.height });
     } finally {

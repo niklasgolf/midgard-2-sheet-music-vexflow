@@ -1391,22 +1391,90 @@ header p {
   justify-items: center;
 }
 
-.valinor-pages > svg {
+.valinor-sheet {
+  width: 210mm;
+  max-width: 100%;
+}
+
+.valinor-sheet > svg {
   display: block;
   max-width: 100%;
   height: auto;
   background: white;
 }
 
-@media print {
-  .score-view-switch,
-  #valinor > label,
-  #valinor > [role='status'] {
+@media screen {
+  .valinor-sheet--footprints {
+    background: #e4f2e4;
+  }
+
+  .valinor-sheet--footprints > svg {
+    background: transparent;
+  }
+
+  .valinor-sheet--footprints .vf-footprint-paper {
     display: none;
   }
 
-  #app[data-score-view='valinor'] > :is(header, #library, #workspace, #verification, .musicxml-preview-banner) {
+  .valinor-sheet--footprints [data-column='1'] > .vf-column-footprint {
+    fill: #fff3c9;
+  }
+
+  .valinor-sheet--footprints .vf-column-edge-preview {
+    transform: translateX(var(--column-edge-shift));
+  }
+}
+
+.valinor-page-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+@media print {
+  @page valinor-portrait {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  #valinor,
+  .valinor-pages {
+    display: block;
+    margin: 0;
+    padding: 0;
+  }
+
+  #valinor[hidden] {
     display: none;
+  }
+
+  .valinor-sheet {
+    page: valinor-portrait;
+    box-sizing: border-box;
+    width: 210mm;
+    height: 297mm;
+    max-width: none;
+    overflow: hidden;
+    break-inside: avoid;
+    break-after: page;
+  }
+
+  .valinor-sheet > svg {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+  }
+
+  .valinor-sheet:last-child {
+    break-after: auto;
+  }
+
+  .score-view-switch,
+  #valinor > :not(.valinor-pages),
+  #app[data-score-view='valinor'] > :not(#valinor) {
+    /* The shared print rules force the midGard workspace to display: block. */
+    display: none !important;
   }
 }
 

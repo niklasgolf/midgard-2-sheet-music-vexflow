@@ -1,13 +1,19 @@
-import { Category, GraceNoteGroup, isStaveNote, type Stave, type StaveNote } from '../midgard/engine';
+import { Barline, BarlineType, Category, GraceNoteGroup, isStaveNote, type Stave, type StaveNote } from '../midgard/engine';
 import type { EasyScoreComposition } from '../midgard/engine/easyscore/composition';
-import { MIDGARD_BLUE, MIDGARD_LINE, MIDGARD_PINK, MIDI_F3, MIDI_G4 } from '../midgard/specialStaff/geometry';
+import { MIDI_F3, MIDI_G4 } from '../midgard/specialStaff/geometry';
 import { midgardLedgerKind } from '../midgard/specialStaff/ledgerLines';
 import { midiFromKey } from '../midgard/specialStaff/pitch';
 
 const PITCHES_PER_OCTAVE = 12;
 const F = 5;
+const BLUE_BAND_FILL = '#F0F0FF';
+const RED_BAND_FILL = '#FFEEEE';
+const STAFF_LINE_INK = '#000000';
+const BARLINE_COLOR = '#A4C8A0';
+const BARLINE_WIDTH = 4;
 const BAND_EDGE_REACH_SEMITONES = 1;
 const LEDGER_LINES_BETWEEN_STAVES = 6;
+const COMPACT_LEDGER_LINES = 2;
 const BLUE_OCTAVES = [Math.floor(MIDI_F3 / PITCHES_PER_OCTAVE), Math.floor(MIDI_G4 / PITCHES_PER_OCTAVE)];
 
 interface StaffBands {
@@ -83,9 +89,9 @@ function paintBands(stave: Stave, bands: StaffBands): void {
   for (let octave = bands.first; octave <= bands.last; octave++) {
     const low = octave * PITCHES_PER_OCTAVE + F;
     const { x, y, w, h } = bandBounds(stave, bands, low);
-    context.setFillStyle(BLUE_OCTAVES.includes(octave) ? MIDGARD_BLUE : MIDGARD_PINK);
+    context.setFillStyle(BLUE_OCTAVES.includes(octave) ? BLUE_BAND_FILL : RED_BAND_FILL);
     context.fillRect(x, y, w, h);
-    context.setStrokeStyle(MIDGARD_LINE);
+    context.setStrokeStyle(STAFF_LINE_INK);
     context.setLineWidth(0.65);
     for (let midi = low; midi <= low + 6; midi += 2) {
       const lineY = pitchY(stave, bands, midi);
@@ -96,24 +102,77 @@ function paintBands(stave: Stave, bands: StaffBands): void {
   context.restore();
 }
 
+function innerStaffLine(stave: Stave, bands: StaffBands, treble: boolean): number {
+  const pitch = (treble ? bands.first : bands.last) * PITCHES_PER_OCTAVE + F + (treble ? 0 : 6);
+  return pitchY(stave, bands, pitch);
+}
+
+function replacePlainBarlines(
+  score: EasyScoreComposition,
+  measureIndex: number,
+  staffBands: WeakMap<Stave, StaffBands>
+): void {
+  const [upper, lower] = score.staves[measureIndex];
+  for (const stave of [upper, lower]) {
+    const [opening, closing] = stave.getModifiers(undefined, Category.Barline);
+    for (const bar of [opening, closing]) {
+      if (!(bar instanceof Barline)) continue;
+      const draw = bar.draw.bind(bar);
+      bar.draw = () => {
+        const type = bar.getType();
+        if (type !== BarlineType.SINGLE) draw();
+        if (stave !== upper) return;
+
+        const measure = measureIndex + 1;
+        const row = score.sheet.getContinuousLayout()?.rows.find(({ measures }) => measures.includes(measure));
+        const isOpening = bar === opening;
+        const isColumnEdge = isOpening ? row?.measures[0] === measure : row?.measures.at(-1) === measure;
+        if (isOpening ? !isColumnEdge : !isColumnEdge && type !== BarlineType.SINGLE) return;
+
+        let top = innerStaffLine(upper, staffBands.get(upper)!, true);
+        let bottom = innerStaffLine(lower, staffBands.get(lower)!, false);
+        if (!isColumnEdge && row?.measures.includes(measure + 1)) {
+          // A shared bar touches the nearest band on either side of the boundary.
+          const [nextUpper, nextLower] = score.staves[measureIndex + 1];
+          top = Math.max(top, innerStaffLine(nextUpper, staffBands.get(nextUpper)!, true));
+          bottom = Math.min(bottom, innerStaffLine(nextLower, staffBands.get(nextLower)!, false));
+        }
+        const x = isOpening
+          ? upper.getX()
+          : upper.getX() + upper.getWidth() - (isColumnEdge ? BARLINE_WIDTH : BARLINE_WIDTH / 2);
+        const context = upper.checkContext();
+        context.save();
+        const group = context.openGroup('valinor-barline');
+        group?.setAttribute('data-barline-edge', isOpening ? 'top' : isColumnEdge ? 'bottom' : 'between');
+        context.setFillStyle(BARLINE_COLOR);
+        context.fillRect(x, top, BARLINE_WIDTH, bottom - top);
+        context.closeGroup();
+        context.restore();
+      };
+    }
+  }
+}
+
 export function createChromaticStaves() {
   const staffBands = new WeakMap<Stave, StaffBands>();
 
+  function staffDistance(upper: readonly Stave[], lower: readonly Stave[], ledgerLines: number): number {
+    const upperEdge = Math.max(...upper.map((stave) =>
+      innerStaffLine(stave, staffBands.get(stave)!, true) - stave.getY()
+    ));
+    const lowerEdge = Math.min(...lower.map((stave) =>
+      innerStaffLine(stave, staffBands.get(stave)!, false) - stave.getY()
+    ));
+    return upperEdge - lowerEdge + (ledgerLines + 1) * upper[0].getSpacingBetweenLines();
+  }
+
   return {
-    minimumStaffDistance(upper: readonly Stave[], lower: readonly Stave[]): number {
-      const upperEdge = Math.max(...upper.map((stave) => {
-        const bands = staffBands.get(stave)!;
-        return pitchY(stave, bands, bands.first * PITCHES_PER_OCTAVE + F) - stave.getY();
-      }));
-      const lowerEdge = Math.min(...lower.map((stave) => {
-        const bands = staffBands.get(stave)!;
-        return pitchY(stave, bands, bands.last * PITCHES_PER_OCTAVE + F + 6) - stave.getY();
-      }));
-      const gap = (LEDGER_LINES_BETWEEN_STAVES + 1) * upper[0].getSpacingBetweenLines();
-      return upperEdge - lowerEdge + gap;
-    },
+    minimumStaffDistance: (upper: readonly Stave[], lower: readonly Stave[]) =>
+      staffDistance(upper, lower, LEDGER_LINES_BETWEEN_STAVES),
+    compactStaffDistance: (upper: readonly Stave[], lower: readonly Stave[]) =>
+      staffDistance(upper, lower, COMPACT_LEDGER_LINES),
     prepareScore(score: EasyScoreComposition): void {
-      for (const staves of score.staves) {
+      for (const [measureIndex, staves] of score.staves.entries()) {
         staves.forEach((stave, index) => {
           const treble = index === 0;
           const clefOctave = treble ? BLUE_OCTAVES[1] : BLUE_OCTAVES[0];
@@ -131,6 +190,7 @@ export function createChromaticStaves() {
             nativeDraw();
           };
         });
+        if (staves.length === 2) replacePlainBarlines(score, measureIndex, staffBands);
       }
       for (const measure of score.notes) {
         for (const note of measure.flat(2)) {
