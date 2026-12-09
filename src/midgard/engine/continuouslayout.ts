@@ -100,6 +100,7 @@ export interface ContinuousOptions {
     side?: 'above' | 'below';
   }[];
   spans?: readonly ContinuousSpan[];
+  tieAppearance?: SpanFragment['tieAppearance'];
   /** Cue-sized passages that follow a specific event when the systems reflow. */
   ossias?: readonly InlineOssia[];
   hideEmptyStaves?: boolean;
@@ -1421,6 +1422,7 @@ export class ContinuousLayout {
       ...(s.spec.flared && { flared: true }),
       ...(s.spec.halfDashed && { halfDashed: true }),
       ...(s.spec.dashed && { dashed: true }),
+      ...(kind === 'tie' && this.options.tieAppearance && { tieAppearance: this.options.tieAppearance }),
       ...((kind === 'palmMute' || s.spec.string !== undefined) && {
         strings:
           s.spec.string !== undefined

@@ -1251,17 +1251,27 @@ export class StaveNote extends StemmableNote {
     return lines;
   }
 
+  /** Optional styling of individual ledger lines in renderer coordinates. */
+  public ledgerLineStyleAtY?: (y: number) => ElementStyle | undefined;
+
   drawLedgerLines(): void {
     const lines = this.getLedgerLines();
     if (!lines.length) return;
     const ctx = this.checkContext();
     ctx.save();
-    this.applyStyle(ctx, { ...this.checkStave().getDefaultLedgerLineStyle(), ...this.getLedgerLineStyle() });
+    const style = { ...this.checkStave().getDefaultLedgerLineStyle(), ...this.getLedgerLineStyle() };
+    this.applyStyle(ctx, style);
     for (const { x, y, width } of lines) {
+      const lineStyle = this.ledgerLineStyleAtY?.(y);
+      if (lineStyle) {
+        ctx.save();
+        this.applyStyle(ctx, lineStyle);
+      }
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + width, y);
       ctx.stroke();
+      if (lineStyle) ctx.restore();
     }
     ctx.restore();
   }

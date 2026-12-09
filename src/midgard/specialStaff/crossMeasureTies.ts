@@ -6,7 +6,7 @@ import { resolveMidgardVisibleHead } from './consolidateSameKeyHolds';
 import { computeMidgardLedgerSegments } from './ledgerLines';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const TIE_INK = '#B4835E'; // Light caramel
+export const TIE_INK = '#B4835E'; // Light caramel
 const TIE_BOW = 14;
 const TIE_THICKNESS = 4;
 

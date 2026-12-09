@@ -1,3 +1,4 @@
+import { prepareValinorTieArrivals, valinorTieArrivals, VALINOR_TIE_APPEARANCE } from './ties';
 import { mountTitleSpaceControl, TITLE_SPACE_DEFAULT, type TitleSpaceBlocks } from '../midgard/ui/titleSpaceControl';
 import { prepareTrueTime } from './trueTime';
 import { colorValinorNoteheads, valinorNoteheadInkPadding, type NoteheadPalette } from './noteheadColors';
@@ -12,7 +13,7 @@ import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 const STAFF_SIZE_MM = 9;
 const MEASURES_PER_COLUMN = 4;
 
-function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks, palette: NoteheadPalette): void {
+function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks, palette: NoteheadPalette) {
   const composition = song.music.composition as EasyScoreCompositionSpec;
   const graceIds = new Set<string>();
   for (const stave of song.music.composition.staves) {
@@ -31,6 +32,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
   // The continuous engraver only accepts timed-note anchors. Grace groups still draw.
   const continuous = composition.continuous;
   const spans = continuous?.spans?.filter(({ from, to }) => !graceIds.has(from) && !graceIds.has(to));
+  const arrivals = valinorTieArrivals(spans);
   const chromatic = createChromaticStaves();
   const openingKey = composition.staves[0]?.measures[0]?.key ?? composition.staves[0]?.key ?? 'C';
   let stemTargets: ReturnType<typeof prepareStemTargets>;
@@ -53,6 +55,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
       ...continuous,
       groups: [],
       spans,
+      tieAppearance: VALINOR_TIE_APPEARANCE,
       measureNumbers: false,
       repeatClefs: false,
       measuresPerSystem: MEASURES_PER_COLUMN,
@@ -82,6 +85,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
       chromatic.prepareScore(score, emergencyMeasures);
       prepareTrueTime(score, composition.staves);
       stemTargets = prepareStemTargets(score, overrides, STAFF_SIZE_MM);
+      prepareValinorTieArrivals(score, arrivals);
     },
     staffSize: STAFF_SIZE_MM,
     title: song.header.title,
@@ -95,6 +99,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
     note.dataset.stemScope = stem.beamed ? 'Beam group' : 'Note';
   }
   for (const diagnostic of publication.diagnostics) console.warn('[Valinor engraving]', JSON.stringify(diagnostic));
+  return arrivals;
 }
 
 export function mountValinorView(app: HTMLElement, savedEtude: Song | null): void {
@@ -119,7 +124,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
   function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
     const next = document.createElement('div');
     const noteheadPalette = palette.value as NoteheadPalette;
-    renderScore(next, song, overrides, titleSpaceControl.getBlocks(), noteheadPalette);
+    const arrivals = renderScore(next, song, overrides, titleSpaceControl.getBlocks(), noteheadPalette);
     print.disabled = !next.childElementCount;
     const sheets = [...next.children].map((svg, index) => {
       const sheet = document.createElement('div');
@@ -132,7 +137,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       return sheet;
     });
     pages.replaceChildren(...sheets);
-    colorValinorNoteheads(pages, song, noteheadPalette);
+    colorValinorNoteheads(pages, song, noteheadPalette, arrivals);
   }
   const buttons = [...app.querySelectorAll<HTMLButtonElement>('[data-score-view-button]')];
   for (const button of buttons) {

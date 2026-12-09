@@ -1,3 +1,4 @@
+import { TIE_INK } from '../midgard/specialStaff/crossMeasureTies';
 import { buildFingeringDisplayLookup } from '../midgard/song/fingering';
 import type { Song } from '../midgard/song/types';
 import { fingerFillForPalette, MIDGARD_NOTEHEAD_OUTLINE_WIDTH } from '../midgard/specialStaff/handColors';
@@ -24,7 +25,7 @@ export function valinorNoteheadInkPadding(element: SVGGraphicsElement, palette: 
   return rim + 3;
 }
 
-export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: NoteheadPalette): void {
+export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: NoteheadPalette, arrivals: ReadonlyMap<string, ReadonlySet<number>>): void {
   if (palette === 'off') return;
   const fingers = buildFingeringDisplayLookup(song, 'user');
   for (const note of target.querySelectorAll<SVGGElement>('.vf-stavenote[data-vf-id]')) {
@@ -36,6 +37,14 @@ export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: 
     for (const [index, head] of Array.from(heads).entries()) {
       // Only pitched SMuFL heads. Leave dots, rests, ledger lines and stem ink alone.
       if (!isPitchedHead(head)) continue;
+      if (arrivals.get(id)?.has(index)) {
+        applyInwardNoteheadRim(head, TIE_INK, grace ? 0.6 : 1);
+        for (const glyph of head.parentElement?.querySelectorAll('text[data-midgard-rim-base], text[data-midgard-rim-overlay]') ?? []) {
+          glyph.setAttribute('fill', TIE_INK);
+          glyph.setAttribute('stroke', TIE_INK);
+        }
+        continue;
+      }
       const finger = fingers.get(id)?.get(index);
       const printFill = palette === 'classic-colors' && finger ? CLASSIC_PRINT_OVERRIDES[finger] : undefined;
       applyInwardNoteheadRim(head, printFill ?? fingerFillForPalette(finger, palette), grace ? 0.6 : 1);

@@ -91,6 +91,7 @@ export interface SpanFragment {
   halfDashed?: boolean;
   /** Draw this pitch tie as a dashed arc, including its continuation fragments. */
   dashed?: boolean;
+  tieAppearance?: { color: string; rise: number; thickness: number };
   row: number;
   part: 'single' | 'first' | 'middle' | 'last';
   x1: number;
@@ -159,7 +160,7 @@ export function glissandoY(span: ResolvedSpan, stave: Stave, progress: number): 
 /** Share control geometry between the clearance search and the renderer. */
 function controls(f: SpanFragment) {
   const lift =
-    (f.above ? -1 : 1) * (f.rise ?? Math.min(f.space * (f.kind === 'tie' ? 0.85 : 1.5), (f.x2 - f.x1) * 0.18));
+    (f.above ? -1 : 1) * (f.rise ?? Math.min(f.space * (f.kind === 'tie' ? (f.tieAppearance?.rise ?? 0.85) : 1.5), (f.x2 - f.x1) * 0.18));
   return {
     dx: (f.x2 - f.x1) / 3,
     a: f.y1 + lift * (f.part === 'first' || f.part === 'single' ? 1 : 0.35),
@@ -169,7 +170,7 @@ function controls(f: SpanFragment) {
 
 /** Subdivide the actual ribbon for collision checks and vertical fitting. */
 export function curveParts(f: SpanFragment): Bounds[] {
-  const thickness = (f.above ? -1 : 1) * f.space * 0.22;
+  const thickness = (f.above ? -1 : 1) * f.space * (f.tieAppearance?.thickness ?? 0.22);
   const { dx, a, b } = controls(f);
   const left = { x: f.x1, y: f.y1 },
     right = { x: f.x2, y: f.y2 };
@@ -189,7 +190,7 @@ export function curveParts(f: SpanFragment): Bounds[] {
 
 /** Prefer the shallowest clear curve. Preserve the best finite candidate if the space is infeasible. */
 export function fitSpan(f: SpanFragment, obstacles: Bounds[]): boolean {
-  const initial = Math.min(f.space * (f.kind === 'tie' ? 0.85 : 1.5), (f.x2 - f.x1) * 0.18);
+  const initial = Math.min(f.space * (f.kind === 'tie' ? (f.tieAppearance?.rise ?? 0.85) : 1.5), (f.x2 - f.x1) * 0.18);
   let best = initial,
     cost = Infinity;
   for (let step = 0; step <= (f.kind === 'tie' ? 6 : 20); step++) {
@@ -248,7 +249,12 @@ export function drawSpan(ctx: RenderContext, f: SpanFragment, label?: Element, b
     ctx.stroke();
   };
   ctx.save();
+  if (f.tieAppearance) ctx.openGroup('continuous-tie', f.id + '-' + f.part);
   try {
+    if (f.tieAppearance) {
+      ctx.setFillStyle(f.tieAppearance.color);
+      ctx.setStrokeStyle(f.tieAppearance.color);
+    }
     if (kind === 'glissando') {
       if (f.wavy) drawWavyGlissando(ctx, f);
       else line(x1, y1, x2, y2);
@@ -281,7 +287,7 @@ export function drawSpan(ctx: RenderContext, f: SpanFragment, label?: Element, b
           ctx.stroke();
           return;
         }
-        ctx.quadraticCurveTo(x, y + sign * space * 0.22, x1, y1);
+        ctx.quadraticCurveTo(x, y + sign * space * (f.tieAppearance?.thickness ?? 0.22), x1, y1);
       } else {
         ctx.bezierCurveTo(x1 + dx, a, x2 - dx, b, x2, y2);
         ctx.bezierCurveTo(x2 - dx, b + sign * space * 0.22, x1 + dx, a + sign * space * 0.22, x1, y1);
@@ -354,6 +360,7 @@ export function drawSpan(ctx: RenderContext, f: SpanFragment, label?: Element, b
       if (end) line(x2, y, x2, y + space * 0.65);
     } else if ((kind === 'ottava' || kind === 'palmMute') && end) line(x2, y, x2, y - sign * space * 0.6);
   } finally {
+    if (f.tieAppearance) ctx.closeGroup();
     ctx.restore();
   }
 }
