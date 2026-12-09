@@ -1395,6 +1395,7 @@ header p {
   position: relative;
   isolation: isolate;
   container-type: inline-size;
+  background: white;
   width: 210mm;
   max-width: 100%;
 }
@@ -1414,29 +1415,6 @@ header p {
   display: block;
   max-width: 100%;
   height: auto;
-  background: white;
-}
-
-@media screen {
-  .valinor-sheet--footprints {
-    background: #e4f2e4;
-  }
-
-  .valinor-sheet--footprints > svg {
-    background: transparent;
-  }
-
-  .valinor-sheet--footprints .vf-footprint-paper {
-    display: none;
-  }
-
-  .valinor-sheet--footprints [data-column='1'] > .vf-column-footprint {
-    fill: #fff3c9;
-  }
-
-  .valinor-sheet--footprints .vf-column-edge-preview {
-    transform: translateX(var(--column-edge-shift));
-  }
 }
 
 .valinor-page-controls {

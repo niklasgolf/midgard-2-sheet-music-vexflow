@@ -9,10 +9,7 @@ import { convertMusicXmlScoreToSong } from '../midgard/musicxml/convert';
 import { interpretMusicXml } from '../midgard/musicxml/interpret';
 import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 
-// Temporary screen overlay for comparing occupied and unused paper.
-const SHOW_COLUMN_FOOTPRINTS = true;
 const STAFF_SIZE_MM = 9;
-const etudeScaleTrials = new WeakSet<Song>();
 const MEASURES_PER_COLUMN = 4;
 
 function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks, palette: NoteheadPalette): void {
@@ -67,21 +64,22 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
     },
   }).render(target, {
     paper: 'A4',
-    showColumnFootprints: SHOW_COLUMN_FOOTPRINTS,
+    transparentPaper: true,
     columnInkPadding: (element) => valinorNoteheadInkPadding(element, palette),
     rotatedColumns: {
       gutter: 4,
-      // Temporary exception for this Étude, wherever these four measures land.
-      scaleException: (measures) => etudeScaleTrials.has(song) && measures.length === 4 && measures[0] === 43,
       startInRightColumn: titleSpace === MEASURES_PER_COLUMN,
       labelFirstMeasureEnd: true,
+      tryEmergencyLayout: true,
+      staffUnderlayClass: 'vf-valinor-chromatic-staff',
     },
     margins: { top: 8, right: 2, bottom: 8, left: 2 },
     showTitleBlock: false,
-    prepareScore: (score) => {
+    pageNumbers: false,
+    prepareScore: (score, emergencyMeasures) => {
       // Attach only to the opening stave, outside the repeated key-signature state.
       score.staves[0]?.[1]?.setKeySignature(openingKey);
-      chromatic.prepareScore(score);
+      chromatic.prepareScore(score, emergencyMeasures);
       prepareTrueTime(score, composition.staves);
       stemTargets = prepareStemTargets(score, overrides, STAFF_SIZE_MM);
     },
@@ -126,7 +124,6 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
     const sheets = [...next.children].map((svg, index) => {
       const sheet = document.createElement('div');
       sheet.className = 'valinor-sheet';
-      sheet.classList.toggle('valinor-sheet--footprints', SHOW_COLUMN_FOOTPRINTS);
       const pageNumber = document.createElement('div');
       pageNumber.className = 'valinor-page-number';
       pageNumber.textContent = String(index + 1);
@@ -255,7 +252,6 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(xmlText));
       const scoreId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
       const { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
-      if (useSavedEtude) etudeScaleTrials.add(song);
       if (useSavedEtude && savedEtude) {
         const saved = new Map(savedEtude.music.composition.fingerings?.map((row) => [`${row.noteId}:${row.headIndex}`, row]));
         for (const row of song.music.composition.fingerings ?? []) {

@@ -21,6 +21,10 @@ interface StaffBands {
   anchorLine: number;
   first: number;
   last: number;
+  pitches: number[];
+  omittedLow: boolean;
+  omittedHigh: boolean;
+  omittedBlue: boolean;
 }
 
 function pitchLine(bands: StaffBands, midi: number): number {
@@ -36,15 +40,60 @@ function bandBounds(stave: Stave, bands: StaffBands, low: number) {
   return { x: stave.getX(), y: top, w: stave.getWidth(), h: pitchY(stave, bands, low) - top };
 }
 
+const SPARSE_BAND_MAX_HEADS = 2;
+const EMERGENCY_MAX_LEDGER_LINES = 4;
+
+/** Draw the intervening chromatic lines only beside the pitch they explain. */
+function exteriorLedgers(midi: number, edge: number, direction: -1 | 1): number[] {
+  const end = midi + (midi % 12 === 2 ? direction : 0);
+  const ledgers: number[] = [];
+  for (let p = edge + direction; direction * (end - p) >= 0; p += direction) {
+    if (p % 12 % 2 === 1) ledgers.push(p);
+  }
+  return ledgers;
+}
+
+function omitSparseOuterBands(bands: StaffBands, color: 'red' | 'blue'): void {
+  const maxHeads = color === 'blue' ? 1 : SPARSE_BAND_MAX_HEADS;
+  const clefOctave = Math.floor(bands.anchorPitch / PITCHES_PER_OCTAVE);
+  const canOmit = (octave: number) =>
+    octave !== clefOctave && BLUE_OCTAVES.includes(octave) === (color === 'blue');
+  const first = bands.first;
+  const last = bands.last;
+  if (bands.first < bands.last && canOmit(bands.first)) {
+    const nextEdge = (bands.first + 1) * PITCHES_PER_OCTAVE + F;
+    const demand = bands.pitches.filter((midi) => midi <= bands.first * PITCHES_PER_OCTAVE + F + 7);
+    if (demand.length <= maxHeads &&
+        demand.every((midi) => exteriorLedgers(midi, nextEdge, -1).length <= EMERGENCY_MAX_LEDGER_LINES)) {
+      bands.first++;
+      bands.omittedLow = true;
+    }
+  }
+  if (bands.last > bands.first && canOmit(bands.last)) {
+    const nextEdge = (bands.last - 1) * PITCHES_PER_OCTAVE + F + 6;
+    const demand = bands.pitches.filter((midi) => midi >= bands.last * PITCHES_PER_OCTAVE + F - 1);
+    if (demand.length <= maxHeads &&
+        demand.every((midi) => exteriorLedgers(midi, nextEdge, 1).length <= EMERGENCY_MAX_LEDGER_LINES)) {
+      bands.last--;
+      bands.omittedHigh = true;
+    }
+  }
+  if (color === 'blue' && (bands.first !== first || bands.last !== last)) bands.omittedBlue = true;
+}
+
 function ledgerLinesForPitch(bands: StaffBands, midi: number): readonly number[] {
   const line = pitchLine(bands, midi);
+  const lowestBandLine = bands.first * PITCHES_PER_OCTAVE + F;
+  const highestBandLine = bands.last * PITCHES_PER_OCTAVE + F + 6;
+  if (bands.omittedLow && midi < lowestBandLine)
+    return exteriorLedgers(midi, lowestBandLine, -1).map((p) => pitchLine(bands, p));
+  if (bands.omittedHigh && midi > highestBandLine)
+    return exteriorLedgers(midi, highestBandLine, 1).map((p) => pitchLine(bands, p));
+
   const kind = midgardLedgerKind(midi);
   if (kind === 'none') return [];
   if (kind === 'pair') return [line - 0.5, line + 0.5];
-
-  const pitchClass = midi % PITCHES_PER_OCTAVE;
-  const lowestBandLine = bands.first * PITCHES_PER_OCTAVE + F;
-  const highestBandLine = bands.last * PITCHES_PER_OCTAVE + F + 6;
+  const pitchClass = midi % 12;
   if (pitchClass === 3 && midi > highestBandLine) return [line, line - 1];
   if (pitchClass === 1 && midi < lowestBandLine) return [line, line + 1];
   return [line];
@@ -56,6 +105,7 @@ function remapNote(note: StaveNote, bands: StaffBands): void {
     for (const [index, key] of note.keys.entries()) {
       const midi = midiFromKey(key);
       pitches.push(midi);
+      bands.pitches.push(midi);
       note.setKeyLine(index, pitchLine(bands, midi));
       // Count the notehead reaching the edge from the adjacent semitone space.
       const bottomPitch = midi - BAND_EDGE_REACH_SEMITONES;
@@ -85,7 +135,9 @@ function remapNote(note: StaveNote, bands: StaffBands): void {
 function paintBands(stave: Stave, bands: StaffBands): void {
   const context = stave.checkContext();
   context.save();
-  context.openGroup('valinor-chromatic-staff');
+  const group = context.openGroup('valinor-chromatic-staff');
+  if (bands.omittedLow || bands.omittedHigh) group?.setAttribute('data-emergency-ledgers', '');
+  if (bands.omittedBlue) group?.setAttribute('data-emergency-blue-ledgers', '');
   for (let octave = bands.first; octave <= bands.last; octave++) {
     const low = octave * PITCHES_PER_OCTAVE + F;
     const { x, y, w, h } = bandBounds(stave, bands, low);
@@ -157,22 +209,24 @@ function replacePlainBarlines(
 export function createChromaticStaves() {
   const staffBands = new WeakMap<Stave, StaffBands>();
 
-  function staffDistance(upper: readonly Stave[], lower: readonly Stave[], ledgerLines: number): number {
-    const upperEdge = Math.max(...upper.map((stave) =>
-      innerStaffLine(stave, staffBands.get(stave)!, true) - stave.getY()
-    ));
-    const lowerEdge = Math.min(...lower.map((stave) =>
-      innerStaffLine(stave, staffBands.get(stave)!, false) - stave.getY()
-    ));
-    return upperEdge - lowerEdge + (ledgerLines + 1) * upper[0].getSpacingBetweenLines();
+  function innerLineOffset(stave: Stave, treble: boolean): number {
+    return innerStaffLine(stave, staffBands.get(stave)!, treble) - stave.getY();
   }
 
   return {
-    minimumStaffDistance: (upper: readonly Stave[], lower: readonly Stave[]) =>
-      staffDistance(upper, lower, LEDGER_LINES_BETWEEN_STAVES),
-    compactStaffDistance: (upper: readonly Stave[], lower: readonly Stave[]) =>
-      staffDistance(upper, lower, COMPACT_LEDGER_LINES),
-    prepareScore(score: EasyScoreComposition): void {
+    minimumStaffDistance(upper: readonly Stave[], lower: readonly Stave[]): number {
+      const upperEdge = Math.max(...upper.map((stave) => innerLineOffset(stave, true)));
+      const lowerEdge = Math.min(...lower.map((stave) => innerLineOffset(stave, false)));
+      return upperEdge - lowerEdge + (LEDGER_LINES_BETWEEN_STAVES + 1) * upper[0].getSpacingBetweenLines();
+    },
+    compactStaffDistance(upper: readonly Stave[], lower: readonly Stave[]): number {
+      // Both arrays follow the same measure slots. Compare only staff bands that face each other.
+      return Math.max(...upper.map((stave, index) =>
+        innerLineOffset(stave, true) - innerLineOffset(lower[index], false) +
+        (COMPACT_LEDGER_LINES + 1) * stave.getSpacingBetweenLines()
+      ));
+    },
+    prepareScore(score: EasyScoreComposition, emergencyMeasures: Readonly<Partial<Record<'red' | 'blue', ReadonlySet<number>>>>): void {
       for (const [measureIndex, staves] of score.staves.entries()) {
         staves.forEach((stave, index) => {
           const treble = index === 0;
@@ -182,6 +236,10 @@ export function createChromaticStaves() {
             anchorLine: treble ? 3 : 1,
             first: clefOctave,
             last: clefOctave,
+            pitches: [],
+            omittedLow: false,
+            omittedHigh: false,
+            omittedBlue: false,
           };
           staffBands.set(stave, bands);
           stave.setConfigForLines(stave.getConfigForLines().map(() => ({ visible: false })));
@@ -199,6 +257,11 @@ export function createChromaticStaves() {
           const stave = note.getStave();
           const bands = stave && staffBands.get(stave);
           if (bands) remapNote(note, bands);
+        }
+      }
+      for (const color of ['red', 'blue'] as const) {
+        for (const measure of emergencyMeasures[color] ?? []) {
+          for (const stave of score.staves[measure - 1]) omitSparseOuterBands(staffBands.get(stave)!, color);
         }
       }
     },
