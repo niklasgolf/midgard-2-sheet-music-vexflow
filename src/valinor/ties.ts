@@ -1,5 +1,4 @@
 import { isStaveNote, type EasyScoreComposition, type EasyScoreCompositionSpec } from '../midgard/engine';
-import { barFromNoteId } from '../midgard/engraving/noteIds';
 import { TIE_INK } from '../midgard/specialStaff/crossMeasureTies';
 
 export const VALINOR_TIE_APPEARANCE = { color: TIE_INK, rise: 1.4, thickness: 0.65 };
@@ -8,9 +7,6 @@ export function valinorTieArrivals(spans: NonNullable<EasyScoreCompositionSpec['
   const arrivals = new Map<string, Set<number>>();
   for (const span of spans) {
     if (span.kind !== 'tie') continue;
-    const from = barFromNoteId(span.from);
-    const to = barFromNoteId(span.to);
-    if (from === undefined || to === undefined || from >= to) continue;
     const indexes = arrivals.get(span.to) ?? new Set<number>();
     indexes.add(span.toHead ?? 0);
     arrivals.set(span.to, indexes);

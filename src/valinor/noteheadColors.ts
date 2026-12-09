@@ -39,9 +39,8 @@ export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: 
     const heads = note.querySelectorAll<SVGTextElement>(
       ':scope > .vf-notehead > text, :scope > .vf-notehead > g > text'
     );
-    for (const [index, head] of Array.from(heads).entries()) {
-      // Only pitched SMuFL heads. Leave dots, rests, ledger lines and stem ink alone.
-      if (!isPitchedHead(head)) continue;
+    // A duration dot shares the head's SVG group but has no fingering index.
+    for (const [index, head] of Array.from(heads).filter(isPitchedHead).entries()) {
       const rimScale = noteheadRimScale(head, grace);
       if (arrivals.get(id)?.has(index)) {
         applyInwardNoteheadRim(head, TIE_INK, rimScale);

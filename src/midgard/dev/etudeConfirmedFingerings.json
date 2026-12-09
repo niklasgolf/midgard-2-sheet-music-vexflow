@@ -1,0 +1,21 @@
+[
+  { "noteId": "l20-1-1", "headIndex": 0, "pitch": "E2", "color": "red" },
+  { "noteId": "r30-0-0", "headIndex": 1, "pitch": "C#5", "color": "red" },
+  { "noteId": "r30-1-2", "headIndex": 1, "pitch": "F#4", "color": "white" },
+  { "noteId": "r30-0-2", "headIndex": 1, "pitch": "B4", "color": "red" },
+  { "noteId": "r31-0-0", "headIndex": 1, "pitch": "C5", "color": "red" },
+  { "noteId": "r31-1-2", "headIndex": 1, "pitch": "F4", "color": "white" },
+  { "noteId": "r31-0-2", "headIndex": 1, "pitch": "B4", "color": "red" },
+  { "noteId": "r34-0-0", "headIndex": 1, "pitch": "D#5", "color": "red" },
+  { "noteId": "r34-1-2", "headIndex": 1, "pitch": "G#4", "color": "white" },
+  { "noteId": "r34-0-2", "headIndex": 1, "pitch": "C#5", "color": "red" },
+  { "noteId": "r35-0-0", "headIndex": 1, "pitch": "D5", "color": "red" },
+  { "noteId": "r35-1-2", "headIndex": 1, "pitch": "G4", "color": "white" },
+  { "noteId": "r35-0-2", "headIndex": 1, "pitch": "C#5", "color": "red" },
+  { "noteId": "l46-0-0", "headIndex": 0, "pitch": "B1", "color": "red" },
+  { "noteId": "l46-0-0", "headIndex": 1, "pitch": "B2", "color": "grey", "previousColor": "red" },
+  { "noteId": "r46-0-0", "headIndex": 1, "pitch": "B4", "color": "grey" },
+  { "noteId": "r46-0-0", "headIndex": 2, "pitch": "D#5", "color": "white" },
+  { "noteId": "r46-0-0", "headIndex": 3, "pitch": "F#5", "color": "blue" },
+  { "noteId": "r58-2-1", "headIndex": 0, "pitch": "G3", "color": "grey" }
+]

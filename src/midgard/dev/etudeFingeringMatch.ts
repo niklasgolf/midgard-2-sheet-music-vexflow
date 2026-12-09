@@ -7,6 +7,8 @@
  */
 
 import { applyDots, R, rAdd, rCmp, rEq, rMul, rToString, type Rational } from '../musicxml/rational';
+import confirmedFingerings from './etudeConfirmedFingerings.json';
+import { buildFingeringDisplayLookup, seedUserFingersFromAttachments } from '../song/fingering';
 import { midiFromKey } from '../specialStaff/pitch';
 import type {
   GraceGroupSpec,
@@ -395,6 +397,30 @@ function attackOnsetsForMeasure(
     if (!seen.has(k)) seen.set(k, h.onset);
   }
   return [...seen.values()].sort((a, b) => rCmp(a, b));
+}
+
+/** Apply reviewed colors to undecided heads or a specific previously reviewed color. */
+export function applyEtudeConfirmedFingerings(song: Song): Song {
+  const { heads } = collectSongHeads(song.music.composition);
+  const existing = buildFingeringDisplayLookup(song, 'user');
+  const attachments: NoteAttachment[] = [];
+  for (const { noteId, headIndex, pitch, color, previousColor } of confirmedFingerings) {
+    const current = existing.get(noteId)?.get(headIndex);
+    const previousFinger = previousColor ? ETUDE_FINGERING_COLOR_TO_FINGER[previousColor] : undefined;
+    if (current !== undefined && current !== String(previousFinger)) continue;
+    const finger = ETUDE_FINGERING_COLOR_TO_FINGER[color];
+    const head = heads.find((h) => h.noteId === noteId && h.headIndex === headIndex
+      && !h.rest && h.midi === pitchMidi(pitch));
+    if (!head || !finger) continue;
+    attachments.push({
+      noteId,
+      headIndex,
+      kind: 'fingering',
+      finger: String(finger),
+      position: head.hand === 'LH' ? 'below' : 'above',
+    });
+  }
+  return seedUserFingersFromAttachments(song, attachments, false).song;
 }
 
 export function matchEtudeFingeringPages(

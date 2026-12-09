@@ -1,3 +1,4 @@
+import { applyEtudeConfirmedFingerings } from '../midgard/dev/etudeFingeringMatch';
 import { resolveMidgardGraceOverrides } from '../midgard/specialStaff/playingCopy';
 import { prepareValinorTieArrivals, valinorTieArrivals, VALINOR_TIE_APPEARANCE } from './ties';
 import { mountTitleSpaceControl, TITLE_SPACE_DEFAULT, type TitleSpaceBlocks } from '../midgard/ui/titleSpaceControl';
@@ -13,6 +14,8 @@ import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 
 const STAFF_SIZE_MM = 9;
 const MEASURES_PER_COLUMN = 4;
+// SHA-256 of the purified MusicXML used for the fingering audit.
+const AUDITED_ETUDE_ID = '3017a247945ab182e8eb7e356d38016958e1cfb2778c739272c45296a5ac4054';
 
 function applyGracePlacements(score: EasyScoreComposition, placements: ReturnType<typeof resolveMidgardGraceOverrides>): void {
   if (!placements.size) return;
@@ -283,8 +286,9 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       const { xmlText } = await loadMusicXmlText(bytes);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(xmlText));
       const scoreId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-      const { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
-      if (useSavedEtude && savedEtude) {
+      let { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
+      const isAuditedEtude = scoreId === AUDITED_ETUDE_ID;
+      if ((useSavedEtude || isAuditedEtude) && savedEtude) {
         song.header.midgardEngraving = {
           gracePlacements: savedEtude.header.midgardEngraving?.gracePlacements,
         };
@@ -295,6 +299,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
         }
         song.music.composition.fingerings = [...saved.values()];
       }
+      if (isAuditedEtude) song = applyEtudeConfirmedFingerings(song);
       let overrides = new Map<string, StemOverride>();
       let storageAvailable = true;
       try {
