@@ -13,6 +13,7 @@ import { migrateSongDocument } from '../song/migrateSong';
 import type { SongRepository } from '../song/repository';
 import type { MidgardEngravingOverrides, Song } from '../song/types';
 import playingCopyOverrides from './etudeEngravingOverrides.json?raw';
+import { seedEtudePlayingVersion } from './etudePlayingVersion';
 import { ETUDE_OPENING_FINGERINGS } from './etudeOpeningFingerings';
 import {
   loadEtudeFingeringPages2to10,
@@ -154,7 +155,10 @@ export async function loadAndPersistEtudeSong(repo: SongRepository): Promise<Son
   song = migrateSongDocument(song);
   const defaultEngraving = JSON.parse(playingCopyOverrides) as MidgardEngravingOverrides;
   const midgardEngraving = { ...defaultEngraving, ...song.header.midgardEngraving };
-  song = { ...song, header: { ...song.header, midgardEngraving } };
+  song = {
+    ...song,
+    header: seedEtudePlayingVersion({ ...song.header, midgardEngraving }),
+  };
 
   const seededPage1 = song.header.extras?.[ETUDE_USER_FINGER_SEED_KEY] === ETUDE_USER_FINGER_SEED_VALUE;
   if (!seededPage1) {

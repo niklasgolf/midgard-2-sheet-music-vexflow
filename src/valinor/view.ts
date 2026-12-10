@@ -1,3 +1,5 @@
+import { ETUDE_PLAYING_VERSION_EDITS } from '../midgard/dev/etudePlayingVersion';
+import { omittedHeads, prepareOmittedStems } from './playingVersion';
 import { applyEtudeConfirmedFingerings } from '../midgard/dev/etudeFingeringMatch';
 import { resolveMidgardGraceOverrides } from '../midgard/specialStaff/playingCopy';
 import { prepareValinorTieArrivals, valinorTieArrivals, VALINOR_TIE_APPEARANCE } from './ties';
@@ -116,6 +118,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
       prepareTrueTime(score, composition.staves);
       stemTargets = prepareStemTargets(score, overrides, STAFF_SIZE_MM);
       prepareValinorTieArrivals(score, arrivals);
+      prepareOmittedStems(score, omittedHeads(song));
     },
     staffSize: STAFF_SIZE_MM,
     title: song.header.title,
@@ -299,7 +302,10 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
         }
         song.music.composition.fingerings = [...saved.values()];
       }
-      if (isAuditedEtude) song = applyEtudeConfirmedFingerings(song);
+      if (isAuditedEtude) {
+        song.header.playingVersionEdits = savedEtude?.header.playingVersionEdits ?? ETUDE_PLAYING_VERSION_EDITS;
+        song = applyEtudeConfirmedFingerings(song);
+      }
       let overrides = new Map<string, StemOverride>();
       let storageAvailable = true;
       try {

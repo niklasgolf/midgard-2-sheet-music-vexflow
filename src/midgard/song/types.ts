@@ -13,6 +13,13 @@ export interface MidgardEngravingOverrides {
   hiddenRestIds?: readonly string[];
 }
 
+/** A change in the player's version of the score, keyed to a source notehead. */
+export interface PlayingVersionEdit {
+  kind: 'omit-notehead';
+  noteId: string;
+  headIndex: number;
+}
+
 /** Catalogue / library metadata — entirely midGard-owned. */
 export interface SongHeader {
   /** Document / storage schema evolution. */
@@ -38,6 +45,7 @@ export interface SongHeader {
    */
   measureRows: number[][];
   midgardEngraving?: MidgardEngravingOverrides;
+  playingVersionEdits?: readonly PlayingVersionEdit[];
   extras?: Record<string, unknown>;
 }
 

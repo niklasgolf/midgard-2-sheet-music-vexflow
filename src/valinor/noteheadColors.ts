@@ -1,3 +1,4 @@
+import { OMITTED_HEAD_HALO_INK, OMITTED_HEAD_INK, omittedHeads } from './playingVersion';
 import { TIE_INK } from '../midgard/specialStaff/crossMeasureTies';
 import { buildFingeringDisplayLookup } from '../midgard/song/fingering';
 import type { Song } from '../midgard/song/types';
@@ -31,7 +32,8 @@ export function valinorNoteheadInkPadding(element: SVGGraphicsElement, palette: 
 }
 
 export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: NoteheadPalette, arrivals: ReadonlyMap<string, ReadonlySet<number>>): void {
-  if (palette === 'off') return;
+  const omitted = omittedHeads(song);
+  if (palette === 'off' && !omitted.size) return;
   const fingers = buildFingeringDisplayLookup(song, 'user');
   for (const note of target.querySelectorAll<SVGGElement>('.vf-stavenote[data-vf-id]')) {
     const id = note.dataset.vfId?.replace(/^vf-/, '') ?? '';
@@ -42,6 +44,35 @@ export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: 
     // A duration dot shares the head's SVG group but has no fingering index.
     for (const [index, head] of Array.from(heads).filter(isPitchedHead).entries()) {
       const rimScale = noteheadRimScale(head, grace);
+      if (omitted.get(id)?.has(index)) {
+        const outlineWidth = MIDGARD_NOTEHEAD_OUTLINE_WIDTH * rimScale / 2;
+        const halo = head.cloneNode(true) as SVGTextElement;
+        halo.removeAttribute('id');
+        halo.setAttribute('aria-hidden', 'true');
+        halo.setAttribute('pointer-events', 'none');
+        halo.setAttribute('fill', OMITTED_HEAD_HALO_INK);
+        halo.setAttribute('stroke', OMITTED_HEAD_HALO_INK);
+        halo.setAttribute('stroke-width', String(outlineWidth + 11));
+        halo.setAttribute('stroke-linejoin', 'round');
+        const marker = document.createElementNS(head.namespaceURI, 'g');
+        marker.setAttribute('opacity', '0.4');
+        head.before(marker);
+        marker.append(halo, head);
+
+        head.setAttribute('data-playing-version-edit', 'omit-notehead');
+        head.setAttribute('fill', OMITTED_HEAD_INK);
+        head.setAttribute('stroke', OMITTED_HEAD_INK);
+        head.setAttribute('stroke-width', String(outlineWidth));
+
+        // Keep the glyph inside its original group so it inherits the same font and transform.
+        const headGroup = head.closest('.vf-notehead');
+        const firstHeadGroup = note.querySelector(':scope > .vf-notehead');
+        if (headGroup?.parentNode === note && firstHeadGroup && headGroup !== firstHeadGroup) {
+          firstHeadGroup.before(headGroup);
+        }
+        continue;
+      }
+      if (palette === 'off') continue;
       if (arrivals.get(id)?.has(index)) {
         applyInwardNoteheadRim(head, TIE_INK, rimScale);
         for (const glyph of head.parentElement?.querySelectorAll('text[data-midgard-rim-base], text[data-midgard-rim-overlay]') ?? []) {

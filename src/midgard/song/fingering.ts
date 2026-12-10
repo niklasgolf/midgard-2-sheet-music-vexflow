@@ -373,6 +373,7 @@ export function mergeImportedSongPreservingUserFingers(
     id: existing.header.id,
     createdAt: existing.header.createdAt,
     midgardEngraving: existing.header.midgardEngraving ?? imported.header.midgardEngraving,
+    playingVersionEdits: existing.header.playingVersionEdits ?? imported.header.playingVersionEdits,
     extras: {
       ...(imported.header.extras ?? {}),
       // Preserve seed / migration markers so we never re-seed cleared choices.
@@ -380,6 +381,7 @@ export function mergeImportedSongPreservingUserFingers(
         Object.entries(existing.header.extras ?? {}).filter(([k]) =>
           k === 'etudeUserFingerSeed' ||
           k === 'etudeUserFingerSeedM6M77' ||
+          k === 'etudeM16OmissionsSeeded' ||
           k === 'fingeringLegacyMigrated' ||
           k === 'fingeringLegacyAmbiguous'
         )
