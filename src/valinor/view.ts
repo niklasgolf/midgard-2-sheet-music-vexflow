@@ -1,5 +1,6 @@
+import { mountEtudeReference } from './referenceScore';
 import { ETUDE_PLAYING_VERSION_EDITS } from '../midgard/dev/etudePlayingVersion';
-import { omittedHeads, prepareOmittedStems } from './playingVersion';
+import { addedHeads, octaveRangeEdits, omittedHeads, prepareAddedHeads, prepareOctaveChanges, prepareOmittedInk } from './playingVersion';
 import { applyEtudeConfirmedFingerings } from '../midgard/dev/etudeFingeringMatch';
 import { resolveMidgardGraceOverrides } from '../midgard/specialStaff/playingCopy';
 import { prepareValinorTieArrivals, valinorTieArrivals, VALINOR_TIE_APPEARANCE } from './ties';
@@ -44,6 +45,12 @@ function applyGracePlacements(score: EasyScoreComposition, placements: ReturnTyp
 
 function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks, palette: NoteheadPalette) {
   const composition = song.music.composition as EasyScoreCompositionSpec;
+  const added = addedHeads(song);
+  const octaveEdits = octaveRangeEdits(song);
+  const omitted = omittedHeads(song);
+  for (const [id, heads] of added) {
+    for (const index of heads.keys()) omitted.get(id)?.delete(index);
+  }
   const gracePlacements = resolveMidgardGraceOverrides(song);
   const graceIds = new Set<string>();
   for (const stave of song.music.composition.staves) {
@@ -70,6 +77,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
     ...composition,
     // The staff encodes sounding pitch. Written spellings remain in the note keys.
     accidentals: 'literal',
+    showInlineClefs: false,
     staves: composition.staves.map((staff, staffIndex) => ({
       ...staff,
       key: 'C',
@@ -114,11 +122,13 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
       // Attach only to the opening stave, outside the repeated key-signature state.
       score.staves[0]?.[1]?.setKeySignature(openingKey);
       applyGracePlacements(score, gracePlacements);
+      prepareAddedHeads(score, added);
+      prepareOctaveChanges(score, octaveEdits);
       chromatic.prepareScore(score, emergencyMeasures);
       prepareTrueTime(score, composition.staves);
       stemTargets = prepareStemTargets(score, overrides, STAFF_SIZE_MM);
       prepareValinorTieArrivals(score, arrivals);
-      prepareOmittedStems(score, omittedHeads(song));
+      prepareOmittedInk(score, omitted);
     },
     staffSize: STAFF_SIZE_MM,
     title: song.header.title,
@@ -139,8 +149,10 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
   document.title = 'Valinor Sheet Music';
   const view = app.querySelector<HTMLElement>('#valinor')!;
   const pages = view.querySelector<HTMLElement>('.valinor-pages')!;
+  void mountEtudeReference(view.querySelector<HTMLElement>('.valinor-reference')!);
   const status = view.querySelector<HTMLElement>('[role="status"]')!;
-  const input = view.querySelector<HTMLInputElement>('input')!;
+  const input = view.querySelector<HTMLInputElement>('input[type=file]')!;
+  const etudeChoice = view.querySelector<HTMLButtonElement>('.valinor-song-choice')!;
   const palette = view.querySelector<HTMLSelectElement>('.valinor-palette select')!;
   const print = view.querySelector<HTMLButtonElement>('.valinor-print')!;
   const titleSpaceControl = mountTitleSpaceControl({
@@ -172,16 +184,6 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
     pages.replaceChildren(...sheets);
     colorValinorNoteheads(pages, song, noteheadPalette, arrivals);
   }
-  const buttons = [...app.querySelectorAll<HTMLButtonElement>('[data-score-view-button]')];
-  for (const button of buttons) {
-    button.addEventListener('click', () => {
-      app.dataset.scoreView = button.dataset.scoreViewButton;
-      document.title = button.textContent?.trim() || 'Sheet Music';
-      view.hidden = app.dataset.scoreView !== 'valinor';
-      for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
-    });
-  }
-
   const edit = view.querySelector<HTMLButtonElement>('.valinor-edit-stems')!;
   const controls = view.querySelector<HTMLElement>('.valinor-stem-controls')!;
   const selection = controls.querySelector('span')!;
@@ -280,7 +282,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
   }
 
   let loadId = 0;
-  async function load(read: () => Promise<ArrayBuffer>, failure: string, useSavedEtude = false): Promise<void> {
+  async function loadEtude(read: () => Promise<ArrayBuffer>, failure: string): Promise<void> {
     const id = ++loadId;
     status.textContent = 'Loading score…';
     try {
@@ -289,9 +291,12 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       const { xmlText } = await loadMusicXmlText(bytes);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(xmlText));
       const scoreId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      if (scoreId !== AUDITED_ETUDE_ID) {
+        status.textContent = 'Choose the purified Chopin Étude MXL.';
+        return;
+      }
       let { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
-      const isAuditedEtude = scoreId === AUDITED_ETUDE_ID;
-      if ((useSavedEtude || isAuditedEtude) && savedEtude) {
+      if (savedEtude) {
         song.header.midgardEngraving = {
           gracePlacements: savedEtude.header.midgardEngraving?.gracePlacements,
         };
@@ -302,10 +307,8 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
         }
         song.music.composition.fingerings = [...saved.values()];
       }
-      if (isAuditedEtude) {
-        song.header.playingVersionEdits = savedEtude?.header.playingVersionEdits ?? ETUDE_PLAYING_VERSION_EDITS;
-        song = applyEtudeConfirmedFingerings(song);
-      }
+      song.header.playingVersionEdits = savedEtude?.header.playingVersionEdits ?? ETUDE_PLAYING_VERSION_EDITS;
+      song = applyEtudeConfirmedFingerings(song);
       let overrides = new Map<string, StemOverride>();
       let storageAvailable = true;
       try {
@@ -317,6 +320,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       if (id !== loadId) return;
       renderPages(song, overrides);
       displayedScore = { song, overrides };
+      etudeChoice.setAttribute('aria-pressed', 'true');
       active = storageAvailable ? { song, id: scoreId, overrides } : undefined;
       selected = undefined;
       editing = false;
@@ -331,16 +335,26 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
 
   input.addEventListener('change', () => {
     const file = input.files?.[0];
-    if (file) void load(() => file.arrayBuffer(), 'Could not open this score in Valinor.');
+    if (file) void loadEtude(() => file.arrayBuffer(), 'Could not open the purified Étude.');
     input.value = '';
   });
-  if (import.meta.env.DEV) {
-    void load(async () => {
+
+  function openLocalEtude(): void {
+    void loadEtude(async () => {
       const response = await fetch('/__midgard_dev__/valinor-etude.mxl');
       if (!response.ok) throw new Error(`Étude request failed (${response.status})`);
       return response.arrayBuffer();
-    }, 'Could not open the local purified Étude. You can select an MXL file above.', true);
-  } else {
-    status.textContent = 'Open a purified MXL to see it in Valinor.';
+    }, 'Could not open the local purified Étude.');
   }
+
+  etudeChoice.addEventListener('click', () => {
+    if (displayedScore) {
+      pages.scrollTo({ top: 0 });
+    } else if (import.meta.env.DEV) {
+      openLocalEtude();
+    } else {
+      input.click();
+    }
+  });
+  if (import.meta.env.DEV) openLocalEtude();
 }

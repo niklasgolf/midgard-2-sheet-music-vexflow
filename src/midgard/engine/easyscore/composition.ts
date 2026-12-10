@@ -165,6 +165,8 @@ export interface EasyScoreCompositionSpec {
   accidentals?: 'literal' | 'key-aware';
   /** Include written grace pitches in key-aware state at their host onset. */
   graceAccidentals?: 'explicit' | 'ordered';
+  /** Render clef changes inside a measure. Clef state always follows the source. */
+  showInlineClefs?: boolean;
   signatures?: 'changes' | 'every-measure';
   spans?: readonly EasyScoreSpanSpec[];
   crossMeasureSpans?: 'reject' | 'manual';
@@ -215,7 +217,8 @@ function buildVoice(
   initial: Required<EasyScoreStaffState>,
   display: boolean,
   deferBeam = false,
-  activeStems = false
+  activeStems = false,
+  showInlineClefs = true
 ): BuiltVoice {
   return score.withDefaults({ clef: initial.clef, time: initial.time, stem: spec.stem ?? 'auto' }, () => {
     let state = { ...initial };
@@ -262,7 +265,7 @@ function buildVoice(
         state = { ...state, ...item.change };
         changes.push({ index: notes.length, state: { ...state } });
         if (display) {
-          if (item.change.clef) notes.push(score.make.clefNote({ type: state.clef, options: { size: 'small' } }));
+          if (showInlineClefs && item.change.clef) notes.push(score.make.clefNote({ type: state.clef, options: { size: 'small' } }));
           if (item.change.key)
             notes.push(score.make.keySigNote({ key: state.key, cancelKey: previous.key, clef: state.clef }));
           if (state.showTimeSignature && (item.change.time || !previous.showTimeSignature))
@@ -338,7 +341,7 @@ function prepareRhythm(
       if (!measure.voices.length) invalid('Every stave measure needs at least one voice.');
       const start = measureState(measure, state);
       const voices = measure.voices.map((voice, v) => {
-        const built = buildVoice(score, voice, start, v === 0, true, spec.stemPolicy === 'active-voices');
+        const built = buildVoice(score, voice, start, v === 0, true, spec.stemPolicy === 'active-voices', spec.showInlineClefs);
         const lane = (lanes[v] ??= []);
         for (const tick of built.notes) {
           if (tick.shouldIgnoreTicks()) continue;
@@ -464,9 +467,12 @@ function measureVoices(
   score: EasyScore,
   measure: EasyScoreMeasureSpec,
   state: Required<EasyScoreStaffState>,
-  prepared?: BuiltVoice[]
+  prepared?: BuiltVoice[],
+  showInlineClefs?: boolean
 ) {
-  return prepared ?? measure.voices.map((voice, voiceIndex) => buildVoice(score, voice, state, voiceIndex === 0));
+  return prepared ?? measure.voices.map((voice, voiceIndex) =>
+    buildVoice(score, voice, state, voiceIndex === 0, false, false, showInlineClefs)
+  );
 }
 
 /** Build one staff measure before joining it to the shared native System. */
@@ -485,7 +491,7 @@ function buildStaffMeasure(
   const state = measureState(measure, previous);
   const span = measure.span ?? state.time;
   const ticks = ticksFor(span);
-  const built = measureVoices(score, measure, state, prepared);
+  const built = measureVoices(score, measure, state, prepared, spec.showInlineClefs);
   const changes = stateChanges(built[0]);
   const signature = (items: ReturnType<typeof stateChanges>) =>
     JSON.stringify(items.map(({ at, state }) => [at.clone().simplify().toString(), state]));
@@ -594,7 +600,7 @@ export function compose(score: EasyScore, spec: EasyScoreCompositionSpec): EasyS
     const prepared = prepareRhythm(score, spec, spec.staves.map(initialStaffState), nativeInputs);
     const grid = independentMeterGrid(spec, (j, bar, initial, m) => {
       if (!bar.voices.length) invalid('Every stave measure needs at least one voice.');
-      const built = measureVoices(score, bar, initial, prepared?.[j][m]);
+      const built = measureVoices(score, bar, initial, prepared?.[j][m], spec.showInlineClefs);
       const voices = built.map((v) => v.notes);
       for (const v of built) v.assignments.forEach((staff, note) => assignments.set(note, staff));
       if (spec.accidentals === 'key-aware') {

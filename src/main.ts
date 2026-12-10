@@ -2358,35 +2358,48 @@ async function main(): Promise<void> {
 
   app.dataset.scoreView = 'valinor';
   app.innerHTML = `
-    <nav class="score-view-switch" aria-label="Score view">
-      <button type="button" data-score-view-button="valinor" aria-pressed="true">Valinor Sheet Music</button>
-      <button type="button" data-score-view-button="midgard" aria-pressed="false">midGard Sheet Music</button>
-    </nav>
     <section id="valinor" aria-label="Valinor Sheet Music">
-      <label>Open purified MXL <input type="file" accept=".mxl"></label>
-      <label class="valinor-palette">Notehead colors
-        <select>
-          <option value="classic-colors">Classic colors</option>
-          <option value="new-colors">New colors</option>
-          <option value="off">Black</option>
-        </select>
-      </label>
-      <button type="button" class="valinor-edit-stems" aria-pressed="false" disabled>Edit stems</button>
-      <div class="valinor-stem-controls" role="group" aria-label="Stem direction" hidden>
-        <span>Select a notehead</span>
-        <button type="button" data-stem-choice="auto">Auto</button>
-        <button type="button" data-stem-choice="up">Up</button>
-        <button type="button" data-stem-choice="down">Down</button>
-        <button type="button" data-separate-beam aria-pressed="false">Separate beam</button>
+      <aside class="valinor-tools" aria-label="Score controls">
+        <h2 class="valinor-panel-title">Editor</h2>
+        <section class="valinor-tool-section" aria-labelledby="valinor-score-heading">
+          <h2 id="valinor-score-heading">Score</h2>
+          <label class="valinor-palette">Notehead colors
+            <select>
+              <option value="classic-colors">Classic colors</option>
+              <option value="new-colors">New colors</option>
+              <option value="off">Black</option>
+            </select>
+          </label>
+        </section>
+        <section class="valinor-tool-section" aria-labelledby="valinor-edit-heading">
+          <h2 id="valinor-edit-heading">Editing</h2>
+          <button type="button" class="valinor-edit-stems" aria-pressed="false" disabled>Edit stems</button>
+          <div class="valinor-stem-controls" role="group" aria-label="Stem direction" hidden>
+            <span>Select a notehead</span>
+            <button type="button" data-stem-choice="auto">Auto</button>
+            <button type="button" data-stem-choice="up">Up</button>
+            <button type="button" data-stem-choice="down">Down</button>
+            <button type="button" data-separate-beam aria-pressed="false">Separate beam</button>
+          </div>
+        </section>
+        <section class="valinor-tool-section valinor-page-controls app-chrome" aria-labelledby="valinor-page-heading">
+          <h2 id="valinor-page-heading">Page setup</h2>
+          <button type="button" class="a4-print-btn valinor-print" disabled>Print Valinor pages</button>
+        </section>
+      </aside>
+      <div class="valinor-comparison">
+        <div class="valinor-pages" role="region" aria-label="Valinor score pages" tabindex="0"></div>
+        <div class="valinor-reference" role="region" aria-label="Original Chopin Étude score" tabindex="0" hidden></div>
       </div>
-      <div class="valinor-page-controls app-chrome">
-        <div class="a4-print-bar">
-          <span class="a4-print-label">Print</span>
-          <button type="button" class="a4-print-btn valinor-print" disabled>Valinor pages</button>
-        </div>
-      </div>
-      <p role="status"></p>
-      <div class="valinor-pages"></div>
+      <aside class="valinor-song-chooser" aria-labelledby="valinor-songs-heading">
+        <h2 class="valinor-panel-title" id="valinor-songs-heading">Song chooser</h2>
+        <button type="button" class="valinor-song-choice" aria-pressed="false">
+          Étude Op. 10 No. 3 in E major
+          <span>Frédéric Chopin</span>
+        </button>
+        <input type="file" accept=".mxl" hidden>
+        <p role="status"></p>
+      </aside>
     </section>
 
     <header>

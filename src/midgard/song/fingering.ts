@@ -382,6 +382,14 @@ export function mergeImportedSongPreservingUserFingers(
           k === 'etudeUserFingerSeed' ||
           k === 'etudeUserFingerSeedM6M77' ||
           k === 'etudeM16OmissionsSeeded' ||
+          k === 'etudeM29EditsSeeded' ||
+          k === 'etudeM32EditsSeeded' ||
+          k === 'etudeM33OmissionsSeeded' ||
+          k === 'etudeM36M37OmissionsSeeded' ||
+          k === 'etudeM41EditsSeeded' ||
+          k === 'etudeM43OmissionsSeeded' ||
+          k === 'etudeM45OmissionsSeeded' ||
+          k === 'etudeM46M53EditsSeeded' ||
           k === 'fingeringLegacyMigrated' ||
           k === 'fingeringLegacyAmbiguous'
         )

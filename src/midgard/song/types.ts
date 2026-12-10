@@ -14,11 +14,23 @@ export interface MidgardEngravingOverrides {
 }
 
 /** A change in the player's version of the score, keyed to a source notehead. */
-export interface PlayingVersionEdit {
-  kind: 'omit-notehead';
+interface PlayingVersionTarget {
   noteId: string;
   headIndex: number;
 }
+
+export interface OctaveRangeEdit {
+  kind: 'octave-change';
+  firstMeasure: number;
+  lastMeasure: number;
+  octaves: -1 | 1;
+  exceptNoteIds?: readonly string[];
+}
+
+export type PlayingVersionEdit =
+  | (PlayingVersionTarget & { kind: 'omit-notehead' })
+  | (PlayingVersionTarget & { kind: 'add-notehead'; originalPitch: string; pitch: string; finger: '1' | '2' | '3' | '4' | '5' })
+  | OctaveRangeEdit;
 
 /** Catalogue / library metadata — entirely midGard-owned. */
 export interface SongHeader {
