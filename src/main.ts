@@ -1,3 +1,4 @@
+import { VALINOR_SONGS } from './valinor/songCatalog';
 import { mountValinorView } from './valinor/view';
 /**
  * midGard Sheet Music v2 — Phase F6
@@ -2389,14 +2390,16 @@ async function main(): Promise<void> {
       </aside>
       <div class="valinor-comparison">
         <div class="valinor-pages" role="region" aria-label="Valinor score pages" tabindex="0"></div>
-        <div class="valinor-reference" role="region" aria-label="Original Chopin Étude score" tabindex="0" hidden></div>
+        <div class="valinor-reference" role="region" aria-label="Original score" tabindex="0" hidden></div>
       </div>
       <aside class="valinor-song-chooser" aria-labelledby="valinor-songs-heading">
         <h2 class="valinor-panel-title" id="valinor-songs-heading">Song chooser</h2>
-        <button type="button" class="valinor-song-choice" aria-pressed="false">
-          Étude Op. 10 No. 3 in E major
-          <span>Frédéric Chopin</span>
-        </button>
+        ${VALINOR_SONGS.map(({ key, title, credit }) => `
+          <button type="button" class="valinor-song-choice" data-song-key="${key}" aria-pressed="false">
+            ${title}
+            <span>${credit}</span>
+          </button>
+        `).join('')}
         <input type="file" accept=".mxl" hidden>
         <p role="status"></p>
       </aside>
@@ -2429,7 +2432,7 @@ async function main(): Promise<void> {
 
   // Dev-only: local Étude MXL → IndexedDB Song (userFinger seed once; falls back to Ballade).
   const etudeSong = await loadAndPersistEtudeSong(repo);
-  mountValinorView(app, etudeSong);
+  mountValinorView(app, etudeSong, repo);
   const startupSong = etudeSong ?? ballade;
   if (etudeSong) {
     const userRows =

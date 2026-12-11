@@ -1,4 +1,5 @@
-import { mountEtudeReference } from './referenceScore';
+import { mountScoreReference } from './referenceScore';
+import { VALINOR_SONGS, type ValinorSongChoice } from './songCatalog';
 import { ETUDE_PLAYING_VERSION_EDITS } from '../midgard/dev/etudePlayingVersion';
 import { addedHeads, octaveRangeEdits, omittedHeads, prepareAddedHeads, prepareOctaveChanges, prepareOmittedInk } from './playingVersion';
 import { applyEtudeConfirmedFingerings } from '../midgard/dev/etudeFingeringMatch';
@@ -8,7 +9,8 @@ import { mountTitleSpaceControl, TITLE_SPACE_DEFAULT, type TitleSpaceBlocks } fr
 import { prepareTrueTime } from './trueTime';
 import { colorValinorNoteheads, valinorNoteheadInkPadding, type NoteheadPalette } from './noteheadColors';
 import { prepareStemTargets, readStemOverrides, saveStemOverride, updateStemOverride, type StemChoice, type StemOverride } from './stemOverrides';
-import type { Song } from '../midgard/song/types';
+import type { SongRepository } from '../midgard/song/repository';
+import type { Song, SongTitleBlock } from '../midgard/song/types';
 import { createChromaticStaves } from './chromaticStaff';
 import { GraceNoteGroup, isStaveNote, Modifier, Publication, type EasyScoreComposition, type EasyScoreCompositionSpec } from '../midgard/engine';
 import { convertMusicXmlScoreToSong } from '../midgard/musicxml/convert';
@@ -17,8 +19,6 @@ import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 
 const STAFF_SIZE_MM = 9;
 const MEASURES_PER_COLUMN = 4;
-// SHA-256 of the purified MusicXML used for the fingering audit.
-const AUDITED_ETUDE_ID = '3017a247945ab182e8eb7e356d38016958e1cfb2778c739272c45296a5ac4054';
 
 function applyGracePlacements(score: EasyScoreComposition, placements: ReturnType<typeof resolveMidgardGraceOverrides>): void {
   if (!placements.size) return;
@@ -145,14 +145,54 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
   return arrivals;
 }
 
-export function mountValinorView(app: HTMLElement, savedEtude: Song | null): void {
+function makeTitleBlock(title: SongTitleBlock, compact: boolean): HTMLElement {
+  const block = document.createElement('div');
+  block.className = 'valinor-title-block';
+  if (compact) block.classList.add('valinor-title-block--compact');
+  const label = document.createElement('h2');
+  label.textContent = title.title;
+  block.append(label);
+  const credits = [title.composer, title.arranger && `Arranged by ${title.arranger}`].filter(Boolean).join(' · ');
+  for (const [text, className] of [
+    [title.subtitle, ''],
+    [credits, ''],
+    [title.transcriber && `Transcribed by ${title.transcriber}`, ''],
+    [title.tempo, 'valinor-title-tempo'],
+  ]) {
+    if (!text) continue;
+    const line = document.createElement('p');
+    line.className = className;
+    line.textContent = text;
+    block.append(line);
+  }
+  return block;
+}
+
+async function loadTitleBlock(
+  repo: SongRepository, song: Song, recordId: string, defaults: SongTitleBlock
+): Promise<SongTitleBlock> {
+  try {
+    const stored = await repo.get(recordId);
+    if (stored?.header.titleBlock) return stored.header.titleBlock;
+    if (stored) {
+      await repo.update({ ...stored, header: { ...stored.header, titleBlock: defaults } });
+    } else {
+      await repo.create({ ...song, header: { ...song.header, titleBlock: defaults } });
+    }
+  } catch (error) {
+    console.warn('[Valinor title block]', error);
+  }
+  return defaults;
+}
+
+export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo: SongRepository): void {
   document.title = 'Valinor Sheet Music';
   const view = app.querySelector<HTMLElement>('#valinor')!;
   const pages = view.querySelector<HTMLElement>('.valinor-pages')!;
-  void mountEtudeReference(view.querySelector<HTMLElement>('.valinor-reference')!);
+  const reference = view.querySelector<HTMLElement>('.valinor-reference')!;
   const status = view.querySelector<HTMLElement>('[role="status"]')!;
   const input = view.querySelector<HTMLInputElement>('input[type=file]')!;
-  const etudeChoice = view.querySelector<HTMLButtonElement>('.valinor-song-choice')!;
+  const songButtons = [...view.querySelectorAll<HTMLButtonElement>('.valinor-song-choice')];
   const palette = view.querySelector<HTMLSelectElement>('.valinor-palette select')!;
   const print = view.querySelector<HTMLButtonElement>('.valinor-print')!;
   const titleSpaceControl = mountTitleSpaceControl({
@@ -169,7 +209,8 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
   function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
     const next = document.createElement('div');
     const noteheadPalette = palette.value as NoteheadPalette;
-    const arrivals = renderScore(next, song, overrides, titleSpaceControl.getBlocks(), noteheadPalette);
+    const titleSpace = titleSpaceControl.getBlocks();
+    const arrivals = renderScore(next, song, overrides, titleSpace, noteheadPalette);
     print.disabled = !next.childElementCount;
     const sheets = [...next.children].map((svg, index) => {
       const sheet = document.createElement('div');
@@ -179,6 +220,10 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       pageNumber.textContent = String(index + 1);
       pageNumber.setAttribute('aria-hidden', 'true');
       sheet.append(svg, pageNumber);
+      if (index === 0 && titleSpace > 0) {
+        const { title, composer, tempoMarking, titleBlock } = song.header;
+        sheet.append(makeTitleBlock(titleBlock ?? { title, composer, tempo: tempoMarking }, titleSpace === 1));
+      }
       return sheet;
     });
     pages.replaceChildren(...sheets);
@@ -282,7 +327,11 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
   }
 
   let loadId = 0;
-  async function loadEtude(read: () => Promise<ArrayBuffer>, failure: string): Promise<void> {
+  let selectedSong: ValinorSongChoice | undefined;
+  let requestedFile: ValinorSongChoice | undefined;
+  let referenceRequest: AbortController | undefined;
+
+  async function loadSong(choice: ValinorSongChoice, read: () => Promise<ArrayBuffer>): Promise<void> {
     const id = ++loadId;
     status.textContent = 'Loading score…';
     try {
@@ -291,12 +340,12 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       const { xmlText } = await loadMusicXmlText(bytes);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(xmlText));
       const scoreId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-      if (scoreId !== AUDITED_ETUDE_ID) {
-        status.textContent = 'Choose the purified Chopin Étude MXL.';
+      if (scoreId !== choice.scoreId) {
+        status.textContent = `Choose the purified MXL for ${choice.title}.`;
         return;
       }
       let { song } = convertMusicXmlScoreToSong(interpretMusicXml(xmlText), { preview: false, songId: scoreId });
-      if (savedEtude) {
+      if (choice.key === 'etude' && savedEtude) {
         song.header.midgardEngraving = {
           gracePlacements: savedEtude.header.midgardEngraving?.gracePlacements,
         };
@@ -307,8 +356,12 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
         }
         song.music.composition.fingerings = [...saved.values()];
       }
-      song.header.playingVersionEdits = savedEtude?.header.playingVersionEdits ?? ETUDE_PLAYING_VERSION_EDITS;
-      song = applyEtudeConfirmedFingerings(song);
+      if (choice.key === 'etude') {
+        song.header.playingVersionEdits = savedEtude?.header.playingVersionEdits ?? ETUDE_PLAYING_VERSION_EDITS;
+        song = applyEtudeConfirmedFingerings(song);
+      }
+      const recordId = choice.key === 'etude' ? savedEtude?.header.id ?? scoreId : scoreId;
+      song.header.titleBlock = await loadTitleBlock(repo, song, recordId, choice.titleBlock);
       let overrides = new Map<string, StemOverride>();
       let storageAvailable = true;
       try {
@@ -320,7 +373,15 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
       if (id !== loadId) return;
       renderPages(song, overrides);
       displayedScore = { song, overrides };
-      etudeChoice.setAttribute('aria-pressed', 'true');
+      selectedSong = choice;
+      for (const button of songButtons) {
+        button.setAttribute('aria-pressed', String(button.dataset.songKey === choice.key));
+      }
+      pages.scrollTop = 0;
+      reference.setAttribute('aria-label', `Original score for ${choice.title}`);
+      referenceRequest?.abort();
+      referenceRequest = new AbortController();
+      void mountScoreReference(reference, choice.referenceFile, referenceRequest.signal);
       active = storageAvailable ? { song, id: scoreId, overrides } : undefined;
       selected = undefined;
       editing = false;
@@ -329,32 +390,40 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null): voi
     } catch (error) {
       if (id !== loadId) return;
       console.error('[Valinor]', error);
-      status.textContent = failure;
+      status.textContent = `Could not open ${choice.title}.`;
     }
   }
 
   input.addEventListener('change', () => {
     const file = input.files?.[0];
-    if (file) void loadEtude(() => file.arrayBuffer(), 'Could not open the purified Étude.');
+    if (file && requestedFile) void loadSong(requestedFile, () => file.arrayBuffer());
     input.value = '';
   });
 
-  function openLocalEtude(): void {
-    void loadEtude(async () => {
-      const response = await fetch('/__midgard_dev__/valinor-etude.mxl');
-      if (!response.ok) throw new Error(`Étude request failed (${response.status})`);
+  function openLocalSong(choice: ValinorSongChoice): void {
+    void loadSong(choice, async () => {
+      const response = await fetch(choice.devMxlUrl);
+      if (!response.ok) throw new Error(`Score request failed (${response.status})`);
       return response.arrayBuffer();
-    }, 'Could not open the local purified Étude.');
+    });
   }
 
-  etudeChoice.addEventListener('click', () => {
-    if (displayedScore) {
-      pages.scrollTo({ top: 0 });
-    } else if (import.meta.env.DEV) {
-      openLocalEtude();
-    } else {
-      input.click();
-    }
-  });
-  if (import.meta.env.DEV) openLocalEtude();
+  for (const button of songButtons) {
+    const choice = VALINOR_SONGS.find(({ key }) => key === button.dataset.songKey)!;
+    button.addEventListener('click', () => {
+      if (selectedSong === choice) {
+        // Selecting the visible score also cancels a pending switch to another song.
+        loadId++;
+        status.textContent = '';
+        pages.scrollTop = 0;
+        reference.scrollTop = 0;
+      } else if (import.meta.env.DEV) {
+        openLocalSong(choice);
+      } else {
+        requestedFile = choice;
+        input.click();
+      }
+    });
+  }
+  if (import.meta.env.DEV) openLocalSong(VALINOR_SONGS[0]);
 }

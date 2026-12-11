@@ -187,7 +187,6 @@ export class NoteHead extends Note {
       this.renderText(ctx, 0, 0);
     } else {
       const group = ctx.openGroup('scaled-notehead');
-      group?.setAttribute('data-notehead-width-scale', String(this.widthScale));
       const centerX = this.x + this.getWidth() / 2;
       group?.setAttribute('transform', `translate(${centerX} 0) scale(${this.widthScale} 1) translate(${-centerX} 0)`);
       this.renderText(ctx, 0, 0);

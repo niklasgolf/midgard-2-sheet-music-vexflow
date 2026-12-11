@@ -368,30 +368,21 @@ function restStaveKey(clef: string): string {
   return clef === 'bass' ? 'd/3' : 'b/4';
 }
 
-function splitDurationDots(duration: string): { duration: string; dots: number } {
-  const m = /^([A-Za-z0-9]+)(\.*)$/.exec(duration);
-  if (!m) return { duration, dots: 0 };
-  return { duration: m[1]!, dots: m[2]!.length };
+function splitDurationDots(token: string): { duration: string; dots?: number } {
+  const dots = token.match(/\.+$/)?.[0].length ?? 0;
+  return dots ? { duration: token.slice(0, -dots), dots } : { duration: token };
 }
 
 function buildNoteStruct(group: TimedGroup, clef: string): SerializableStaveNoteStruct {
-  const duration = durationTokenForGroup(group);
+  const duration = splitDurationDots(durationTokenForGroup(group));
   if (group.rest || group.members.length === 0) {
-    // StaveNoteStruct rests use undotted duration + dots count (not `q.`).
-    const split = splitDurationDots(duration);
-    return {
-      keys: [restStaveKey(clef)],
-      duration: split.duration,
-      ...(split.dots ? { dots: split.dots } : {}),
-      type: 'r',
-      clef,
-    };
+    return { keys: [restStaveKey(clef)], ...duration, type: 'r', clef };
   }
   const keys = group.members.map((m) => {
     if (!m.pitch) throw new Error('Note event missing pitch');
     return staveKeyFromPitch(m.pitch);
   });
-  return { keys, duration, clef };
+  return { keys, ...duration, clef };
 }
 
 function pitchesEqual(a: MusicXmlPitchIR | null, b: MusicXmlPitchIR | null): boolean {
@@ -518,7 +509,7 @@ function graceGroupFromEvents(
     });
     notes.push({
       keys,
-      duration,
+      ...splitDurationDots(duration),
       slash: head.graceSlash || members.some((m) => m.graceSlash),
       clef,
       id: graceId,
@@ -725,10 +716,7 @@ function buildMeasureForStaff(
     let tupletRun: { start: number; count: number; actual: number; normal: number } | null = null;
 
     const flushTuplet = () => {
-      if (!tupletRun || tupletRun.count < 2) {
-        tupletRun = null;
-        return;
-      }
+      if (!tupletRun) return;
       tuplets.push({
         start: tupletRun.start,
         count: tupletRun.count,
@@ -835,7 +823,7 @@ function buildMeasureForStaff(
 
       // Tuplet runs: consecutive groups sharing the same time-modification ratio.
       const tm = g.timeModification;
-      if (tm && !g.rest) {
+      if (tm) {
         if (
           tupletRun &&
           tupletRun.actual === tm.actualNotes &&

@@ -20,16 +20,16 @@ function isPitchedHead(element: Element): boolean {
   return codepoint !== undefined && codepoint >= 0xe0a0 && codepoint <= 0xe0af;
 }
 
-function noteheadRimScale(element: Element, grace: boolean): number {
-  const widthScale = Number(element.parentElement?.getAttribute('data-notehead-width-scale') ?? 1);
-  return widthScale * (grace ? 0.6 : 1);
+function noteheadRimScale(grace: boolean): number {
+  // The glyph's transform already stretches the rim along the reading direction.
+  return grace ? 0.6 : 1;
 }
 
 /** Measure the rim added after publication and leave a little room around an outermost head. */
 export function valinorNoteheadInkPadding(element: SVGGraphicsElement, palette: NoteheadPalette): number {
   if (element.localName !== 'text' || !element.closest('.vf-notehead') || !isPitchedHead(element)) return 0;
   const grace = /-g\d+$/.test(element.closest('.vf-stavenote')?.id ?? '');
-  const rim = palette === 'off' ? 0 : MIDGARD_NOTEHEAD_OUTLINE_WIDTH * noteheadRimScale(element, grace) / 2;
+  const rim = palette === 'off' ? 0 : MIDGARD_NOTEHEAD_OUTLINE_WIDTH * noteheadRimScale(grace) / 2;
   return rim + 3;
 }
 
@@ -76,7 +76,7 @@ export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: 
     );
     // A duration dot shares the head's SVG group but has no fingering index.
     for (const [index, head] of Array.from(heads).filter(isPitchedHead).entries()) {
-      const rimScale = noteheadRimScale(head, grace);
+      const rimScale = noteheadRimScale(grace);
       const addition = added.get(id)?.get(index);
       const outlineWidth = MIDGARD_NOTEHEAD_OUTLINE_WIDTH * rimScale / 2;
       if (addition) {

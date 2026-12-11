@@ -372,6 +372,7 @@ export function mergeImportedSongPreservingUserFingers(
     ...next.header,
     id: existing.header.id,
     createdAt: existing.header.createdAt,
+    titleBlock: existing.header.titleBlock ?? imported.header.titleBlock,
     midgardEngraving: existing.header.midgardEngraving ?? imported.header.midgardEngraving,
     playingVersionEdits: existing.header.playingVersionEdits ?? imported.header.playingVersionEdits,
     extras: {

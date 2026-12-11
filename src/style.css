@@ -1380,6 +1380,36 @@ header p {
   max-width: 100%;
 }
 
+.valinor-title-block {
+  position: absolute;
+  inset-block-start: 7cqw;
+  inset-inline-start: 7cqw;
+  width: 37cqw;
+  color: #14263d;
+  font: 2.45cqw/1.26 Georgia, serif;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+.valinor-title-block--compact {
+  inset-block-start: 5cqw;
+  font-size: 2.15cqw;
+}
+
+.valinor-title-block h2 {
+  margin: 0 0 1.25cqw;
+  font-size: 1.8em;
+  line-height: 1.05;
+}
+
+.valinor-title-block p {
+  margin: 0 0 0.6cqw;
+}
+
+.valinor-title-tempo {
+  font-style: italic;
+}
+
 .valinor-page-number {
   position: absolute;
   z-index: 1;

@@ -15,6 +15,7 @@ const ETUDE_MXL_PATH = path.join(
 const sources = new Map([
   ['/__midgard_dev__/etude-op10-no3.mxl', ETUDE_MXL_PATH],
   ['/__midgard_dev__/valinor-etude.mxl', path.join(root, 'mxl-files', 'chopin-etude-op10-no3-midgard.mxl')],
+  ['/__midgard_dev__/valinor-o-christmas-tree.mxl', path.join(root, 'mxl-files', 'o-christmas-tree-vince-guaraldi-purified.mxl')],
 ]);
 
 function midgardDevMxlPlugin(): Plugin {
@@ -31,7 +32,7 @@ function midgardDevMxlPlugin(): Plugin {
         if (!fs.existsSync(source)) {
           res.statusCode = 404;
           res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-          res.end('Local Étude MXL not found (expected under mxl-files/).');
+          res.end('Local score MXL not found (expected under mxl-files/).');
           return;
         }
         res.statusCode = 200;

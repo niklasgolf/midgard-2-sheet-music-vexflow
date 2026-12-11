@@ -32,6 +32,15 @@ export type PlayingVersionEdit =
   | (PlayingVersionTarget & { kind: 'add-notehead'; originalPitch: string; pitch: string; finger: '1' | '2' | '3' | '4' | '5' })
   | OctaveRangeEdit;
 
+export interface SongTitleBlock {
+  title: string;
+  subtitle?: string;
+  composer?: string;
+  arranger?: string;
+  transcriber?: string;
+  tempo?: string;
+}
+
 /** Catalogue / library metadata — entirely midGard-owned. */
 export interface SongHeader {
   /** Document / storage schema evolution. */
@@ -49,6 +58,7 @@ export interface SongHeader {
   keyHint?: string;
   timeSignatureHint?: string;
   tempoMarking?: string;
+  titleBlock?: SongTitleBlock;
   dedication?: string;
   /**
    * Presentation layout: which measure numbers share each HTML row.
