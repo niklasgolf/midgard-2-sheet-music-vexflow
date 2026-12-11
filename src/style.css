@@ -1572,13 +1572,15 @@ header p {
     font-size: 0.875rem;
   }
 
-  .valinor-stem-controls:not([hidden]) {
+  .valinor-stem-controls:not([hidden]),
+  .valinor-worksheet-controls {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
   }
 
-  .valinor-stem-controls > span {
+  .valinor-stem-controls > span,
+  .valinor-worksheet-controls > span {
     flex-basis: 100%;
     font-size: 0.875rem;
   }
@@ -1662,6 +1664,11 @@ header p {
     overflow: hidden;
     break-inside: avoid;
     break-after: page;
+  }
+
+  .valinor-sheet {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .valinor-sheet > svg {

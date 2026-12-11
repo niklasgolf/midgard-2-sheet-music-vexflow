@@ -194,6 +194,8 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
   const input = view.querySelector<HTMLInputElement>('input[type=file]')!;
   const songButtons = [...view.querySelectorAll<HTMLButtonElement>('.valinor-song-choice')];
   const palette = view.querySelector<HTMLSelectElement>('.valinor-palette select')!;
+  const worksheetButtons = [...view.querySelectorAll<HTMLButtonElement>('[data-worksheet-colors]')];
+  let worksheetColors = false;
   const print = view.querySelector<HTMLButtonElement>('.valinor-print')!;
   const titleSpaceControl = mountTitleSpaceControl({
     libraryRow: view.querySelector<HTMLElement>('.valinor-page-controls')!,
@@ -208,7 +210,9 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
   print.addEventListener('click', () => window.print());
   function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
     const next = document.createElement('div');
-    const noteheadPalette = palette.value as NoteheadPalette;
+    const noteheadPalette: NoteheadPalette = worksheetColors && palette.value === 'off'
+      ? 'classic-colors'
+      : palette.value as NoteheadPalette;
     const titleSpace = titleSpaceControl.getBlocks();
     const arrivals = renderScore(next, song, overrides, titleSpace, noteheadPalette);
     print.disabled = !next.childElementCount;
@@ -227,7 +231,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       return sheet;
     });
     pages.replaceChildren(...sheets);
-    colorValinorNoteheads(pages, song, noteheadPalette, arrivals);
+    colorValinorNoteheads(pages, song, noteheadPalette, arrivals, worksheetColors);
   }
   const edit = view.querySelector<HTMLButtonElement>('.valinor-edit-stems')!;
   const controls = view.querySelector<HTMLElement>('.valinor-stem-controls')!;
@@ -240,11 +244,24 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
   let saving = false;
   let displayedScore: { song: Song; overrides: Map<string, StemOverride> } | undefined;
 
-  palette.addEventListener('change', () => {
+  function refreshNoteheadColors(): void {
     if (!displayedScore) return;
     renderPages(displayedScore.song, displayedScore.overrides);
     updateEditor();
-  });
+  }
+
+  palette.addEventListener('change', refreshNoteheadColors);
+  for (const button of worksheetButtons) {
+    button.addEventListener('click', () => {
+      const enabled = button.dataset.worksheetColors === 'on';
+      if (enabled === worksheetColors) return;
+      worksheetColors = enabled;
+      for (const choice of worksheetButtons) {
+        choice.setAttribute('aria-pressed', String(choice === button));
+      }
+      refreshNoteheadColors();
+    });
+  }
 
   function updateEditor(): void {
     edit.disabled = !active || saving;

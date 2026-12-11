@@ -2385,6 +2385,11 @@ async function main(): Promise<void> {
         </section>
         <section class="valinor-tool-section valinor-page-controls app-chrome" aria-labelledby="valinor-page-heading">
           <h2 id="valinor-page-heading">Page setup</h2>
+          <div class="valinor-worksheet-controls" role="group" aria-labelledby="valinor-worksheet-label">
+            <span id="valinor-worksheet-label">Temporarily set lime notes to white</span>
+            <button type="button" data-worksheet-colors="on" aria-pressed="false">On</button>
+            <button type="button" data-worksheet-colors="off" aria-pressed="true">Off</button>
+          </div>
           <button type="button" class="a4-print-btn valinor-print" disabled>Print Valinor pages</button>
         </section>
       </aside>

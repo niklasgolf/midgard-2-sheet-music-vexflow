@@ -33,6 +33,8 @@ export function valinorNoteheadInkPadding(element: SVGGraphicsElement, palette: 
   return rim + 3;
 }
 
+const WORKSHEET_FINGER_TWO_FILL = '#A779D0';
+
 const ADDED_HEAD_HALO_INK = '#F5FF00';
 const ADDED_HEAD_HALO_SCALE = 1.5;
 
@@ -61,7 +63,13 @@ function paintOmittedHead(head: SVGTextElement, outlineWidth: number): void {
   head.setAttribute('stroke-width', String(outlineWidth));
 }
 
-export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: NoteheadPalette, arrivals: ReadonlyMap<string, ReadonlySet<number>>): void {
+export function colorValinorNoteheads(
+  target: HTMLElement,
+  song: Song,
+  palette: NoteheadPalette,
+  arrivals: ReadonlyMap<string, ReadonlySet<number>>,
+  worksheetColors: boolean
+): void {
   const omitted = omittedHeads(song);
   const added = addedHeads(song);
   const octaveEdits = octaveRangeEdits(song);
@@ -123,7 +131,12 @@ export function colorValinorNoteheads(target: HTMLElement, song: Song, palette: 
       }
       const finger = addition?.finger ?? fingers.get(id)?.get(index);
       const printFill = palette === 'classic-colors' && finger ? CLASSIC_PRINT_OVERRIDES[finger] : undefined;
-      applyInwardNoteheadRim(head, printFill ?? fingerFillForPalette(finger, palette), rimScale);
+      let fill = printFill ?? fingerFillForPalette(finger, palette);
+      if (worksheetColors) {
+        if (finger === '2') fill = WORKSHEET_FINGER_TWO_FILL;
+        else if (fill === fingerFillForPalette(undefined, 'classic-colors')) fill = '#FFFFFF';
+      }
+      applyInwardNoteheadRim(head, fill, rimScale);
     }
   }
 }

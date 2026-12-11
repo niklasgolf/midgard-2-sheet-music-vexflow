@@ -108,7 +108,8 @@ function remapNote(note: StaveNote, bands: StaffBands): void {
   const pitches: number[] = [];
   if (!note.isRest()) {
     const duration = Tables.sanitizeDuration(note.getDuration());
-    note.solidNoteheadWidthScale = duration === '2' ? 1.3 : duration === '1' ? 1.6 : 1;
+    // The column rotation turns the renderer's X axis into the reading direction.
+    note.solidNoteheadWidthScale = duration === '2' ? 1.5 : duration === '1' ? 2 : 1;
     for (const [index, key] of note.keys.entries()) {
       const midi = midiFromKey(key);
       pitches.push(midi);

@@ -1222,10 +1222,20 @@ export class StaveNote extends StemmableNote {
     if (this.isRest()) return lines;
     const addLedger = (line: number, heads: NoteHead[]) => {
       if (!heads.length) return;
-      const left = Math.min(...heads.map((head) => head.getDisplacementX()));
-      const right = Math.max(...heads.map((head) => head.getDisplacementX() + head.getWidth()));
+      const noteX = this.getNoteHeadBeginX();
+      const bounds = heads.map((head) => {
+        const x = noteX + head.getDisplacementX();
+        const width = head.getWidth();
+        if (head.widthScale === 1) return { x, right: x + width };
+        // Include the stretched glyph and its scaled outline in the ledger span.
+        const ink = head.getTextInk(x, head.getY());
+        const extraRim = strokePx * (head.widthScale - 1);
+        return { x: Math.min(x, ink.x - extraRim), right: Math.max(x + width, ink.x + ink.w + extraRim) };
+      });
+      const left = Math.min(...bounds.map((bound) => bound.x));
+      const right = Math.max(...bounds.map((bound) => bound.right));
       lines.push({
-        x: this.getNoteHeadBeginX() + left - strokePx,
+        x: left - strokePx,
         y: stave.getYForNote(line),
         width: right - left + 2 * strokePx,
       });
