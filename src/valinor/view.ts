@@ -1,3 +1,4 @@
+import { loadTorrentFingerings } from './torrentFingering';
 import { mountScoreReference } from './referenceScore';
 import { VALINOR_SONGS, type ValinorSongChoice } from './songCatalog';
 import { ETUDE_PLAYING_VERSION_EDITS } from '../midgard/dev/etudePlayingVersion';
@@ -177,15 +178,24 @@ function makeTitleBlock(title: SongTitleBlock, compact: boolean): HTMLElement {
 }
 
 async function loadSongPresentation(
-  repo: SongRepository, song: Song, recordId: string, titleBlock: SongTitleBlock, measuresPerColumn: MeasuresPerColumn
-): Promise<void> {
+  repo: SongRepository, song: Song, recordId: string, choice: ValinorSongChoice, measuresPerColumn: MeasuresPerColumn
+): Promise<Song> {
+  const { titleBlock } = choice;
   song.header.titleBlock = titleBlock;
   song.header.valinorMeasuresPerColumn = measuresPerColumn;
   try {
     const stored = await repo.get(recordId);
+    if (choice.key === 'etude-torrent') {
+      song = loadTorrentFingerings(song, stored);
+      if (!stored) await repo.create(song);
+      else if (!stored.header.extras?.torrentPageOneFingeringSeeded || !stored.header.extras?.torrentPageTwoFingeringSeeded) {
+        await repo.update(song);
+      }
+      return song;
+    }
     if (!stored) {
       await repo.create(song);
-      return;
+      return song;
     }
     const savedCount = stored.header.valinorMeasuresPerColumn;
     song.header.titleBlock = stored.header.titleBlock ?? titleBlock;
@@ -200,6 +210,7 @@ async function loadSongPresentation(
   } catch (error) {
     console.warn('[Valinor song settings]', error);
   }
+  return song;
 }
 
 export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo: SongRepository): void {
@@ -455,7 +466,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       const recordId = choice.key === 'etude' ? savedEtude?.header.id ?? scoreId : scoreId;
       while (layoutSave) await layoutSave;
       if (id !== loadId) return;
-      await loadSongPresentation(repo, song, recordId, choice.titleBlock, choice.key === 'etude-torrent' ? 3 : 4);
+      song = await loadSongPresentation(repo, song, recordId, choice, choice.key === 'etude-torrent' ? 3 : 4);
       let overrides = new Map<string, StemOverride>();
       let storageAvailable = true;
       try {
