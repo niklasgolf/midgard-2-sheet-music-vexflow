@@ -41,6 +41,8 @@ export interface PublicationOptions extends PublicationView {
     score: EasyScoreComposition,
     emergencyMeasures: Readonly<Partial<Record<'red' | 'blue', ReadonlySet<number>>>>
   ) => void;
+  /** Inspect the final formatted score after layout retries. */
+  inspectScore?: (score: EasyScoreComposition) => void;
   /** Put one clockwise-rotated system in each of two columns, left first. */
   rotatedColumns?: {
     gutter: number;
@@ -920,6 +922,7 @@ export class Publication {
         }
       }
       const { score, layout, rows: allRows } = drawing;
+      options.inspectScore?.(score);
       for (const d of layout.diagnostics)
         diagnostics.push({
           code: d.code === 'RowOverflow' ? 'SystemOverflow' : 'Engraving',

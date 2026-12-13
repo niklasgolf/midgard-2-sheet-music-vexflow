@@ -7,6 +7,7 @@ import { midiFromKey } from '../midgard/specialStaff/pitch';
 
 const PITCHES_PER_OCTAVE = 12;
 const F = 5;
+export const DEFAULT_STAFF_COLOR_LEVEL = 5;
 export const VALINOR_STAFF_PALETTES = [
   { treble: '#E9E9FF', bass: '#FFE7E7', extension: '#FFF8E0' },
   { treble: '#E1E3FF', bass: '#FFDDDE', extension: '#FFF3CC' },
@@ -16,6 +17,7 @@ export const VALINOR_STAFF_PALETTES = [
 ] as const;
 
 type StaffPalette = (typeof VALINOR_STAFF_PALETTES)[number];
+const CAMELOT_BAND_FILL = '#DDF1DB';
 const STAFF_LINE_INK = '#000000';
 const LEDGER_END_PADDING = 7;
 const LEDGER_LINE_WIDTH = 2.4;
@@ -153,16 +155,21 @@ function remapNote(note: StaveNote, bands: StaffBands): void {
   }
 }
 
-function paintBands(stave: Stave, bands: StaffBands, palette: StaffPalette): void {
+function paintBands(stave: Stave, bands: StaffBands, palette: StaffPalette, camelot: boolean, treble: boolean): void {
   const context = stave.checkContext();
   context.save();
   const group = context.openGroup('valinor-chromatic-staff');
   if (bands.omittedLow || bands.omittedHigh) group?.setAttribute('data-emergency-ledgers', '');
   if (bands.omittedBlue) group?.setAttribute('data-emergency-blue-ledgers', '');
-  for (let octave = bands.first; octave <= bands.last; octave++) {
+  const greenOctave = treble ? TREBLE_OCTAVE - 1 : BASS_OCTAVE + 1;
+  const first = camelot && treble ? Math.min(bands.first, greenOctave) : bands.first;
+  for (let octave = first; octave <= bands.last; octave++) {
+    // The treble stave paints the shared middle band once for both hands.
+    if (camelot && !treble && octave === greenOctave) continue;
     const low = octave * PITCHES_PER_OCTAVE + F;
     const { x, y, w, h } = bandBounds(stave, bands, low);
-    const fill = octave === BASS_OCTAVE ? palette.bass
+    const fill = camelot && octave === greenOctave ? CAMELOT_BAND_FILL
+      : octave === BASS_OCTAVE ? palette.bass
       : octave === TREBLE_OCTAVE ? palette.treble
       : palette.extension;
     context.setFillStyle(fill);
@@ -230,14 +237,25 @@ function replacePlainBarlines(
   }
 }
 
-export function createChromaticStaves(palette: StaffPalette) {
+export function createChromaticStaves(palette: StaffPalette, camelot: boolean) {
   const staffBands = new WeakMap<Stave, StaffBands>();
 
   function innerLineOffset(stave: Stave, treble: boolean): number {
     return innerStaffLine(stave, staffBands.get(stave)!, treble) - stave.getY();
   }
 
+  function camelotStaffDistance(upper: readonly Stave[], lower: readonly Stave[]): number {
+    const treble = upper[0];
+    const bass = lower[0];
+    const trebleEdge = pitchY(treble, staffBands.get(treble)!, TREBLE_OCTAVE * PITCHES_PER_OCTAVE + F) - treble.getY();
+    const bassEdge = pitchY(bass, staffBands.get(bass)!, BASS_OCTAVE * PITCHES_PER_OCTAVE + F + 6) - bass.getY();
+    // Two intervening lines on either side of a four-line center band.
+    const gap = 2 * (COMPACT_LEDGER_LINES + 1) + 3;
+    return trebleEdge - bassEdge + gap * treble.getSpacingBetweenLines();
+  }
+
   return {
+    fixedStaffDistance: camelot ? camelotStaffDistance : undefined,
     minimumStaffDistance(upper: readonly Stave[], lower: readonly Stave[]): number {
       const upperEdge = Math.max(...upper.map((stave) => innerLineOffset(stave, true)));
       const lowerEdge = Math.min(...lower.map((stave) => innerLineOffset(stave, false)));
@@ -269,7 +287,7 @@ export function createChromaticStaves(palette: StaffPalette) {
           stave.setConfigForLines(stave.getConfigForLines().map(() => ({ visible: false })));
           const nativeDraw = stave.draw.bind(stave);
           stave.draw = () => {
-            paintBands(stave, bands, palette);
+            paintBands(stave, bands, palette, camelot, treble);
             nativeDraw();
           };
         });

@@ -1,3 +1,4 @@
+import { measureCamelotCollisions, type CamelotMeasureCollisions } from './camelotStems';
 import { loadTorrentFingerings } from './torrentFingering';
 import { mountScoreReference } from './referenceScore';
 import { VALINOR_SONGS, type ValinorSongChoice } from './songCatalog';
@@ -12,7 +13,7 @@ import { colorValinorNoteheads, valinorNoteheadInkPadding, type NoteheadPalette 
 import { prepareStemTargets, readStemOverrides, saveStemOverride, updateStemOverride, type StemChoice, type StemOverride } from './stemOverrides';
 import type { SongRepository } from '../midgard/song/repository';
 import type { Song, SongTitleBlock } from '../midgard/song/types';
-import { createChromaticStaves, VALINOR_STAFF_PALETTES } from './chromaticStaff';
+import { createChromaticStaves, DEFAULT_STAFF_COLOR_LEVEL, VALINOR_STAFF_PALETTES } from './chromaticStaff';
 import { GraceNoteGroup, isStaveNote, Modifier, Publication, type EasyScoreComposition, type EasyScoreCompositionSpec } from '../midgard/engine';
 import { convertMusicXmlScoreToSong } from '../midgard/musicxml/convert';
 import { interpretMusicXml } from '../midgard/musicxml/interpret';
@@ -51,7 +52,9 @@ function renderScore(
   titleSpace: TitleSpaceBlocks,
   measuresPerColumn: MeasuresPerColumn,
   palette: NoteheadPalette,
-  staffPalette: Parameters<typeof createChromaticStaves>[0]
+  staffPalette: Parameters<typeof createChromaticStaves>[0],
+  camelot: boolean,
+  inspectCollisions?: (collisions: Map<number, CamelotMeasureCollisions>) => void
 ) {
   const composition = song.music.composition as EasyScoreCompositionSpec;
   const added = addedHeads(song);
@@ -86,7 +89,7 @@ function renderScore(
     spans.push({ kind: 'tie', id: `playing-tie-${from}-${fromHead}-${to}-${toHead}`, from, to, fromHead, toHead });
   }
   const arrivals = valinorTieArrivals(spans);
-  const chromatic = createChromaticStaves(staffPalette);
+  const chromatic = createChromaticStaves(staffPalette, camelot);
   const openingKey = composition.staves[0]?.measures[0]?.key ?? composition.staves[0]?.key ?? 'C';
   let stemTargets: ReturnType<typeof prepareStemTargets>;
   const publication = new Publication({
@@ -119,6 +122,7 @@ function renderScore(
       verticalSpacing: 'profile',
       inkBounds: chromatic.inkBounds,
       minimumStaffDistance: chromatic.minimumStaffDistance,
+      fixedStaffDistance: chromatic.fixedStaffDistance,
       compactStaffDistance: chromatic.compactStaffDistance,
     },
   }).render(target, {
@@ -147,6 +151,7 @@ function renderScore(
       prepareValinorTieArrivals(score, arrivals);
       prepareOmittedInk(score, omitted);
     },
+    inspectScore: inspectCollisions && ((score) => inspectCollisions(measureCamelotCollisions(score, stemTargets))),
     staffSize: STAFF_SIZE_MM,
     title: song.header.title,
     subtitle: song.header.composer,
@@ -240,7 +245,7 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
   const worksheetButtons = [...view.querySelectorAll<HTMLButtonElement>('[data-worksheet-colors]')];
   let worksheetColors = false;
   const staffColorButtons = [...view.querySelectorAll<HTMLButtonElement>('[data-staff-colors]')];
-  let staffColorLevel = 0;
+  let staffColorLevel = DEFAULT_STAFF_COLOR_LEVEL - 1;
   const columnControl = view.querySelector<HTMLSelectElement>('.valinor-measures-per-column')!;
   let layoutRecordId: string | undefined;
   let layoutSave: Promise<void> | undefined;
@@ -264,6 +269,16 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       }
     });
   }
+  const camelotButtons = [...view.querySelectorAll<HTMLButtonElement>('[data-camelot-staffs]')];
+  for (const button of camelotButtons) {
+    button.addEventListener('click', () => {
+      view.classList.toggle('valinor-camelot-enabled', button.dataset.camelotStaffs === 'on');
+      for (const choice of camelotButtons) {
+        choice.setAttribute('aria-pressed', String(choice === button));
+      }
+      refreshScoreColors();
+    });
+  }
   print.addEventListener('click', () => window.print());
   function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
     const next = document.createElement('div');
@@ -271,10 +286,43 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       ? 'classic-colors'
       : palette.value as NoteheadPalette;
     const titleSpace = titleSpaceControl.getBlocks();
-    const arrivals = renderScore(
-      next, song, overrides, titleSpace, song.header.valinorMeasuresPerColumn ?? 4,
-      noteheadPalette, VALINOR_STAFF_PALETTES[staffColorLevel]
-    );
+    const camelot = view.classList.contains('valinor-camelot-enabled');
+    const draw = (stems: ReadonlyMap<string, StemOverride>, inspect?: (value: Map<number, CamelotMeasureCollisions>) => void) => {
+      next.replaceChildren();
+      return renderScore(
+        next, song, stems, titleSpace, song.header.valinorMeasuresPerColumn ?? 4,
+        noteheadPalette, VALINOR_STAFF_PALETTES[staffColorLevel], camelot, inspect
+      );
+    };
+    let baseline = new Map<number, CamelotMeasureCollisions>();
+    let arrivals = draw(overrides, camelot ? (value) => { baseline = value; } : undefined);
+    const trial = new Map(overrides);
+    const trialMeasures = [...baseline].filter(([, { flips }]) => flips.size > 0);
+    for (const [, { flips }] of trialMeasures) {
+      for (const [key, flip] of flips) trial.set(key, { ...overrides.get(key), ...flip });
+    }
+    if (trialMeasures.length) {
+      let remaining = new Map<number, CamelotMeasureCollisions>();
+      arrivals = draw(trial, (value) => { remaining = value; });
+      const rejected = trialMeasures.filter(([index, { count }]) => (remaining.get(index)?.count ?? 0) >= count);
+      if (rejected.length) {
+        for (const [, { flips }] of rejected) {
+          for (const key of flips.keys()) {
+            const original = overrides.get(key);
+            if (original) trial.set(key, original);
+            else trial.delete(key);
+          }
+        }
+        arrivals = draw(trial, (value) => { remaining = value; });
+      }
+      baseline = remaining;
+    }
+    if (baseline.size) {
+      const firstMeasure = song.music.measure0.kind === 'anacrusis' ? 0 : 1;
+      pages.dataset.camelotCollisionReview = [...baseline.keys()].map((index) => index + firstMeasure).join(', ');
+    } else {
+      delete pages.dataset.camelotCollisionReview;
+    }
     print.disabled = !next.childElementCount;
     const sheets = [...next.children].map((svg, index) => {
       const sheet = document.createElement('div');

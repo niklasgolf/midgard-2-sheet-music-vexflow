@@ -1,4 +1,4 @@
-import { VALINOR_STAFF_PALETTES } from './valinor/chromaticStaff';
+import { DEFAULT_STAFF_COLOR_LEVEL, VALINOR_STAFF_PALETTES } from './valinor/chromaticStaff';
 import { VALINOR_SONGS } from './valinor/songCatalog';
 import { mountValinorView } from './valinor/view';
 /**
@@ -2375,7 +2375,7 @@ async function main(): Promise<void> {
           <div class="valinor-staff-colors" role="group" aria-labelledby="valinor-staff-colors-label">
             <span id="valinor-staff-colors-label">Staff colors</span>
             ${VALINOR_STAFF_PALETTES.map((_, index) =>
-              `<button type="button" data-staff-colors aria-pressed="${index === 0}">${index === 0 ? 'Default' : `Level ${index + 1}`}</button>`
+              `<button type="button" data-staff-colors aria-pressed="${index + 1 === DEFAULT_STAFF_COLOR_LEVEL}">Level ${index + 1}</button>`
             ).join('')}
           </div>
         </section>
@@ -2410,6 +2410,11 @@ async function main(): Promise<void> {
           </div>
           <button type="button" class="a4-print-btn valinor-print" disabled>Print Valinor pages</button>
         </section>
+        <div class="valinor-tool-section valinor-camelot-controls" role="group" aria-labelledby="valinor-camelot-label">
+          <span id="valinor-camelot-label">Temporary Camelot Staffs</span>
+          <button type="button" data-camelot-staffs="on" aria-pressed="false">On</button>
+          <button type="button" data-camelot-staffs="off" aria-pressed="true">Off</button>
+        </div>
       </aside>
       <div class="valinor-comparison">
         <div class="valinor-pages" role="region" aria-label="Valinor score pages" tabindex="0"></div>

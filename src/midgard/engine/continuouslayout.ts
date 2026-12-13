@@ -87,6 +87,8 @@ export interface ContinuousOptions {
   inkBounds?: (stave: Stave, measure: number) => readonly Bounds[];
   /** Minimum distance between adjacent staff origins across a complete system. */
   minimumStaffDistance?: (upper: readonly Stave[], lower: readonly Stave[], firstMeasure: number) => number;
+  /** Explicit distance between staff origins for layouts with fixed pitch bands. */
+  fixedStaffDistance?: NonNullable<ContinuousOptions['minimumStaffDistance']>;
   /** Alternative minimum used when a rotated column exceeds its available width. */
   compactStaffDistance?: NonNullable<ContinuousOptions['minimumStaffDistance']>;
   /** Reflow staff-local measure grids on a common rhythmic timeline. */
@@ -1214,13 +1216,12 @@ export class ContinuousLayout {
     for (let j = 1; j < visible.length; j++) {
       const a = visible[j - 1],
         b = visible[j];
-      const minimumDistance = this.options.minimumStaffDistance?.(
-        positions.map(({ sys }) => sys.getStaves()[a]),
-        positions.map(({ sys }) => sys.getStaves()[b]),
-        first + 1
-      ) ?? 0;
+      const upper = positions.map(({ sys }) => sys.getStaves()[a]);
+      const lower = positions.map(({ sys }) => sys.getStaves()[b]);
+      const fixedDistance = this.options.fixedStaffDistance?.(upper, lower, first + 1);
+      const minimumDistance = this.options.minimumStaffDistance?.(upper, lower, first + 1) ?? 0;
       const inkDistance = (profiles ? profiles[a].distance(profiles[b]) : limits[a].bottom - limits[b].top) + 8;
-      offsets[b] = offsets[a] + Math.max(offsets[b], minimumDistance, inkDistance);
+      offsets[b] = offsets[a] + (fixedDistance ?? Math.max(offsets[b], minimumDistance, inkDistance));
     }
     const instrumentChange = units.some(
       (u, k) => k > 0 && this.spec.staves.some((s) => s.measures[u.first].instrument)

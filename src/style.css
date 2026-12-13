@@ -1579,6 +1579,7 @@ header p {
   .valinor-stem-controls:not([hidden]),
   .valinor-staff-colors,
   .valinor-paper-controls,
+  .valinor-camelot-controls,
   .valinor-worksheet-controls {
     display: flex;
     flex-wrap: wrap;
@@ -1588,6 +1589,7 @@ header p {
   .valinor-stem-controls > span,
   .valinor-staff-colors > span,
   .valinor-paper-controls > span,
+  .valinor-camelot-controls > span,
   .valinor-worksheet-controls > span {
     flex-basis: 100%;
     font-size: 0.875rem;
