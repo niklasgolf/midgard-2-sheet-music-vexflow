@@ -165,7 +165,7 @@ export interface EasyScoreCompositionSpec {
   accidentals?: 'literal' | 'key-aware';
   /** Include written grace pitches in key-aware state at their host onset. */
   graceAccidentals?: 'explicit' | 'ordered';
-  /** Render clef changes inside a measure. Clef state always follows the source. */
+  /** Render clef changes within and between measures. Clef state always follows the source. */
   showInlineClefs?: boolean;
   signatures?: 'changes' | 'every-measure';
   spans?: readonly EasyScoreSpanSpec[];
@@ -416,9 +416,12 @@ function addSignatures(
   score: EasyScore,
   stave: Stave,
   state: Required<EasyScoreStaffState>,
-  previous?: Required<EasyScoreStaffState>
+  previous: Required<EasyScoreStaffState> | undefined,
+  showClef: boolean
 ): void {
-  if (!previous || previous.clef !== state.clef) score.attachToStave(stave, score.make.clef(state.clef));
+  if (showClef && (!previous || previous.clef !== state.clef)) {
+    score.attachToStave(stave, score.make.clef(state.clef));
+  }
   if (state.clef !== 'tab' && (!previous || previous.key !== state.key))
     score.attachToStave(stave, score.make.keySignature(state.key, previous?.key));
   if (state.showTimeSignature && (!previous?.showTimeSignature || previous.time !== state.time))
@@ -538,7 +541,11 @@ function buildStaffMeasure(
       invalid('Invalid end barline.');
     stave.setEndBarType(measure.endBarline);
   }
-  addSignatures(score, stave, state, index && spec.signatures !== 'every-measure' ? previous : undefined);
+  addSignatures(
+    score, stave, state,
+    index && spec.signatures !== 'every-measure' ? previous : undefined,
+    index === 0 || spec.showInlineClefs !== false
+  );
 
   return {
     stave,

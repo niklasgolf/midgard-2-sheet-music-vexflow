@@ -71,6 +71,8 @@ export interface ContinuousBoundary {
 export interface ContinuousOptions {
   /** Repeat clefs at system starts when there is no written clef change. */
   repeatClefs?: boolean;
+  /** Show a small clef before a change at the next system. */
+  courtesyClefs?: boolean;
   /** Fixed number of equal-width measure slots per system. */
   measuresPerSystem?: number;
   /** Reserve empty measure slots before the first system. */
@@ -309,7 +311,7 @@ export class ContinuousLayout {
         const next = starts[i + 1]?.[j],
           current = ends[i][j];
         if (next && this.options.courtesy !== false) {
-          if (next.clef !== current.clef) end.push(new Clef(next.clef, 'small'));
+          if (this.options.courtesyClefs !== false && next.clef !== current.clef) end.push(new Clef(next.clef, 'small'));
           if (next.clef !== 'tab' && next.key !== current.key) end.push(new KeySignature(next.key, current.key));
           if (next.showTimeSignature && next.time !== current.time) end.push(new TimeSignature(next.time));
         }

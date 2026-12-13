@@ -85,6 +85,32 @@ const pageFourVoices = [
   ['l21-0', '51 - 41 - 42 - 42 -'],
 ] as const;
 
+// Transcribed from reference-new/etude-10-4-fingering-page-05.jpg.
+const pageFiveVoices = [
+  ['r22-0', '3 4 1 5 1 2 1 5 1 2 1 5 1 2 1 5'],
+  ['l22-0', '531 - 521 - 521 - 51'],
+  ['r23-0', '145 - 145 - 145 - 135 -'],
+  ['l23-0', '4 3 5 _ 3 2 5 4 3 2 5 4 3 2 5 4'],
+  ['r24-0', '145 - 145 - 135 - 124 -'],
+  ['l24-0', '3 2 5 4 3 2 5 4 3 2 5 4 3 2 4 3'],
+  ['r25-0', '3 4 2 3 4 5 2 3 4 5 2 3 15 4 2 3'],
+  ['r25-1', '1 - 1 - 1'],
+  ['l25-0', '41 - 41 - 41 - 51'],
+  ['r26-0', '_ 4 2 3 4 5 2 3 4 5 2 3 15 4 2 3'],
+  ['r26-1', '1 - 1 - 1'],
+  ['l26-0', '41 - 41 - 41 - 51'],
+  ['r27-0', '_ 4 2 3 4 5 2 3 4 5 2 3 4 5 2 3'],
+  ['r27-1', '1 1 1 1'],
+  ['l27-0', '41 51 51 51'],
+] as const;
+
+const pageFiveEdits: PlayingVersionEdit[] = [
+  { kind: 'omit-notehead', noteId: 'l23-0-3', headIndex: 0 },
+  { kind: 'add-notehead', noteId: 'l23-0-3', headIndex: 0, originalPitch: 'ab/2', pitch: 'a/2', finger: '4' },
+  { kind: 'add-tie', from: 'r25-0-15', to: 'r26-0-0', fromHead: 0, toHead: 0 },
+  { kind: 'add-tie', from: 'r26-0-15', to: 'r27-0-0', fromHead: 0, toHead: 0 },
+];
+
 function attachmentsFor(voices: readonly (readonly [string, string])[]): NoteAttachment[] {
   return voices.flatMap(([voice, sequence]) =>
     sequence.split(' ').flatMap((fingers, event) =>
@@ -127,6 +153,11 @@ export function loadTorrentFingerings(imported: Song, stored: Song | null): Song
   if (!extras.torrentPageFourFingeringSeeded) {
     song = seedUserFingersFromAttachments(song, attachmentsFor(pageFourVoices)).song;
     extras.torrentPageFourFingeringSeeded = true;
+  }
+  if (!extras.torrentPageFiveFingeringSeeded) {
+    song = seedUserFingersFromAttachments(song, attachmentsFor(pageFiveVoices)).song;
+    song.header.playingVersionEdits = [...(song.header.playingVersionEdits ?? []), ...pageFiveEdits];
+    extras.torrentPageFiveFingeringSeeded = true;
   }
   song.header.extras = extras;
   return song;

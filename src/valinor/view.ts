@@ -113,6 +113,7 @@ function renderScore(
       preferredTieSide: (staff) => staff === composition.staves[0]?.id ? 'above' : 'below',
       measureNumbers: false,
       repeatClefs: false,
+      courtesyClefs: false,
       measuresPerSystem: measuresPerColumn,
       leadingMeasureSlots: titleSpace < measuresPerColumn ? titleSpace : 0,
       verticalSpacing: 'profile',
@@ -200,7 +201,8 @@ async function loadSongPresentation(
         !stored.header.extras?.torrentPageTwoFingeringSeeded ||
         !stored.header.extras?.torrentPageThreeFingeringSeeded ||
         !stored.header.extras?.torrentM16TieSeeded ||
-        !stored.header.extras?.torrentPageFourFingeringSeeded
+        !stored.header.extras?.torrentPageFourFingeringSeeded ||
+        !stored.header.extras?.torrentPageFiveFingeringSeeded
       ) {
         await repo.update(song);
       }

@@ -136,8 +136,9 @@ const notesInfo: Record<
   CN: { index: 0, intVal: 0 },
   'C#': { index: 0, intVal: 1 },
   'C##': { index: 0, intVal: 2 },
-  CB: { index: 0, intVal: 11 },
-  CBB: { index: 0, intVal: 10 },
+  // These offsets cross into the previous octave when added to written C.
+  CB: { index: 0, intVal: -1 },
+  CBB: { index: 0, intVal: -2 },
   D: { index: 1, intVal: 2 },
   DN: { index: 1, intVal: 2 },
   'D#': { index: 1, intVal: 3 },
