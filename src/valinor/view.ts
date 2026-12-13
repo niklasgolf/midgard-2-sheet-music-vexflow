@@ -77,7 +77,14 @@ function renderScore(
   }
   // The continuous engraver only accepts timed-note anchors. Grace groups still draw.
   const continuous = composition.continuous;
-  const spans = continuous?.spans?.filter(({ from, to }) => !graceIds.has(from) && !graceIds.has(to));
+  const spans = (continuous?.spans ?? []).filter(({ from, to }) => !graceIds.has(from) && !graceIds.has(to));
+  for (const edit of song.header.playingVersionEdits ?? []) {
+    if (edit.kind !== 'add-tie') continue;
+    const { from, to, fromHead, toHead } = edit;
+    if (spans.some((span) => span.kind === 'tie' && span.from === from && span.to === to &&
+        (span.fromHead ?? 0) === fromHead && (span.toHead ?? 0) === toHead)) continue;
+    spans.push({ kind: 'tie', id: `playing-tie-${from}-${fromHead}-${to}-${toHead}`, from, to, fromHead, toHead });
+  }
   const arrivals = valinorTieArrivals(spans);
   const chromatic = createChromaticStaves(staffPalette);
   const openingKey = composition.staves[0]?.measures[0]?.key ?? composition.staves[0]?.key ?? 'C';
@@ -191,7 +198,9 @@ async function loadSongPresentation(
       else if (
         !stored.header.extras?.torrentPageOneFingeringSeeded ||
         !stored.header.extras?.torrentPageTwoFingeringSeeded ||
-        !stored.header.extras?.torrentPageThreeFingeringSeeded
+        !stored.header.extras?.torrentPageThreeFingeringSeeded ||
+        !stored.header.extras?.torrentM16TieSeeded ||
+        !stored.header.extras?.torrentPageFourFingeringSeeded
       ) {
         await repo.update(song);
       }

@@ -30,6 +30,7 @@ export interface OctaveRangeEdit {
 export type PlayingVersionEdit =
   | (PlayingVersionTarget & { kind: 'omit-notehead' })
   | (PlayingVersionTarget & { kind: 'add-notehead'; originalPitch: string; pitch: string; finger: '1' | '2' | '3' | '4' | '5' })
+  | { kind: 'add-tie'; from: string; to: string; fromHead: number; toHead: number }
   | OctaveRangeEdit;
 
 export interface SongTitleBlock {

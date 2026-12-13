@@ -68,6 +68,23 @@ const measureElevenEdits: PlayingVersionEdit[] = [
   { kind: 'omit-notehead', noteId: 'l11-0-6', headIndex: 3 }, // E♯4 (F4)
 ];
 
+// Transcribed from reference-new/etude-10-4-fingering-page-04.jpg.
+const pageFourVoices = [
+  ['r16-0', '3_ 24 135 - 15'],
+  ['r16-1', '1'],
+  ['l16-0', '3 2 4 3 2 1 2 3 1 2 3 1 2 3 1 2'],
+  ['r17-0', '2 3 1 2 3 4 1 2 3 4 1 2 3 4 1 2'],
+  ['l17-0', '3 - 42 - 42 - 31 -'],
+  ['r18-0', '3 4 1 5 1 2 1 5 1 2 1 5 1 2 1 5'],
+  ['l18-0', '531 - 531 - 521 - 51'],
+  ['r19-0', '145 - 145 - 145 - 135 -'],
+  ['l19-0', '4 3 5 4 3 2 5 4 3 2 5 4 3 2 5 4'],
+  ['r20-0', '145 - 135 - 125 - 15'],
+  ['l20-0', '3 2 4 1 5 4 5 1 5 4 5 1 5 4 5 1'],
+  ['r21-0', '2 3 1 2 3 4 1 2 3 4 1 2 3 4 1 2'],
+  ['l21-0', '51 - 41 - 42 - 42 -'],
+] as const;
+
 function attachmentsFor(voices: readonly (readonly [string, string])[]): NoteAttachment[] {
   return voices.flatMap(([voice, sequence]) =>
     sequence.split(' ').flatMap((fingers, event) =>
@@ -98,6 +115,18 @@ export function loadTorrentFingerings(imported: Song, stored: Song | null): Song
     song = seedUserFingersFromAttachments(song, attachmentsFor(pageThreeVoices)).song;
     song.header.playingVersionEdits = [...(song.header.playingVersionEdits ?? []), ...measureElevenEdits];
     extras.torrentPageThreeFingeringSeeded = true;
+  }
+  if (!extras.torrentM16TieSeeded) {
+    song.header.playingVersionEdits = [
+      ...(song.header.playingVersionEdits ?? []),
+      // Sustain C♯5 over the barline into the upper head of the opening M16 chord.
+      { kind: 'add-tie', from: 'r15-0-3', to: 'r16-0-0', fromHead: 0, toHead: 1 },
+    ];
+    extras.torrentM16TieSeeded = true;
+  }
+  if (!extras.torrentPageFourFingeringSeeded) {
+    song = seedUserFingersFromAttachments(song, attachmentsFor(pageFourVoices)).song;
+    extras.torrentPageFourFingeringSeeded = true;
   }
   song.header.extras = extras;
   return song;
