@@ -188,7 +188,11 @@ async function loadSongPresentation(
     if (choice.key === 'etude-torrent') {
       song = loadTorrentFingerings(song, stored);
       if (!stored) await repo.create(song);
-      else if (!stored.header.extras?.torrentPageOneFingeringSeeded || !stored.header.extras?.torrentPageTwoFingeringSeeded) {
+      else if (
+        !stored.header.extras?.torrentPageOneFingeringSeeded ||
+        !stored.header.extras?.torrentPageTwoFingeringSeeded ||
+        !stored.header.extras?.torrentPageThreeFingeringSeeded
+      ) {
         await repo.update(song);
       }
       return song;

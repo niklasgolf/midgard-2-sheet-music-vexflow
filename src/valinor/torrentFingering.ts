@@ -43,6 +43,31 @@ const measureFourEdits: PlayingVersionEdit[] = [
   { kind: 'add-notehead', noteId: 'r4-0-11', headIndex: 4, originalPitch: 'c#/5', pitch: 'd/5', finger: '5' },
 ];
 
+// Transcribed from reference-new/etude-10-4-fingering-page-03.JPG.
+const pageThreeVoices = [
+  ['r10-0', '3 4 3 5 2 3 2 5 1 2 1 5 1 2 1 5'],
+  ['l10-0', '31 - 531 - 531 - 521 -'],
+  ['r11-0', '1 2 5 2 1 2 5 3 1 2 5 3 1 2 5 2'],
+  ['r11-1', '- 2 - 2 - 2 - 2'],
+  ['l11-0', '531 - 521 - 5_1 - 521_'],
+  ['r12-0', '1 2 5 2 1 2 5 4 2 1 4 2 1 4 2 1'],
+  ['l12-0', '5421 51 51 51 51 51 51'],
+  ['r13-0', '5 5 4 5'],
+  ['r13-1', '12 13'],
+  ['l13-0', '4 3 5 4 3 2 5 4 3 2 5 4 3 2 3 2'],
+  ['r14-0', '5 5 4 5'],
+  ['r14-1', '12 2'],
+  ['l14-0', '4 3 5 4 3 2 5 4 3 2 5 4 3 2 3 2'],
+  ['r15-0', '5 5 4 5'],
+  ['r15-1', '12 13'],
+  ['l15-0', '1 2 5 4 3 2 5 4 3 2 5 4 3 2 5 4'],
+] as const;
+
+const measureElevenEdits: PlayingVersionEdit[] = [
+  { kind: 'omit-notehead', noteId: 'l11-0-4', headIndex: 1 }, // E3
+  { kind: 'omit-notehead', noteId: 'l11-0-6', headIndex: 3 }, // E♯4 (F4)
+];
+
 function attachmentsFor(voices: readonly (readonly [string, string])[]): NoteAttachment[] {
   return voices.flatMap(([voice, sequence]) =>
     sequence.split(' ').flatMap((fingers, event) =>
@@ -68,6 +93,11 @@ export function loadTorrentFingerings(imported: Song, stored: Song | null): Song
     song = seedUserFingersFromAttachments(song, attachmentsFor(pageTwoVoices)).song;
     song.header.playingVersionEdits = [...(song.header.playingVersionEdits ?? []), ...measureFourEdits];
     extras.torrentPageTwoFingeringSeeded = true;
+  }
+  if (!extras.torrentPageThreeFingeringSeeded) {
+    song = seedUserFingersFromAttachments(song, attachmentsFor(pageThreeVoices)).song;
+    song.header.playingVersionEdits = [...(song.header.playingVersionEdits ?? []), ...measureElevenEdits];
+    extras.torrentPageThreeFingeringSeeded = true;
   }
   song.header.extras = extras;
   return song;
