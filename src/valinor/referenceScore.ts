@@ -1,7 +1,7 @@
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 const referencePdfs = import.meta.glob<string>(
-  '../../reference/{f-chopin-etude-in-e-major-op10-no3-tristesse,o-christmas-tree-vince-guaraldi}.pdf',
+  '../../reference/{f-chopin-etude-in-e-major-op10-no3-tristesse,o-christmas-tree-vince-guaraldi,etude-no-4-in-c-minor-torrent-op-10-frederic-chopin}.pdf',
   { eager: true, import: 'default', query: '?url' },
 );
 

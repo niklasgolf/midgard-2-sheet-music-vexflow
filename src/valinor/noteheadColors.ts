@@ -35,7 +35,6 @@ export function valinorNoteheadInkPadding(element: SVGGraphicsElement, palette: 
 
 const WORKSHEET_FINGER_TWO_FILL = '#A779D0';
 
-const ADDED_HEAD_HALO_INK = '#F5FF00';
 const ADDED_HEAD_HALO_SCALE = 1.5;
 
 function markerHalo(head: SVGTextElement, outlineWidth: number, ink = OMITTED_HEAD_HALO_INK): SVGTextElement {
@@ -95,7 +94,7 @@ export function colorValinorNoteheads(
         head.before(ghost);
         paintOmittedHead(ghost, outlineWidth);
 
-        const halo = markerHalo(head, outlineWidth, ADDED_HEAD_HALO_INK);
+        const halo = markerHalo(head, outlineWidth);
         const box = head.getBBox();
         const cx = box.x + box.width / 2;
         const cy = box.y + box.height / 2;

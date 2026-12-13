@@ -28,6 +28,20 @@ export const VALINOR_SONGS = [
     devMxlUrl: '/__midgard_dev__/valinor-o-christmas-tree.mxl',
     referenceFile: 'o-christmas-tree-vince-guaraldi.pdf',
   },
+  {
+    key: 'etude-torrent',
+    title: 'Étude Op. 10 No. 4 in C minor',
+    credit: 'Frédéric Chopin',
+    titleBlock: {
+      title: 'ÉTUDE',
+      subtitle: 'In C minor, Op. 10 No. 4 · “Torrent”',
+      composer: 'Frédéric Chopin',
+      tempo: 'Presto',
+    },
+    scoreId: '9a565c3d7605f1b0d74629d1e083fc35c7fc4404ab420478e569c7f9210026b1',
+    devMxlUrl: '/__midgard_dev__/valinor-etude-torrent.mxl',
+    referenceFile: 'etude-no-4-in-c-minor-torrent-op-10-frederic-chopin.pdf',
+  },
 ] as const;
 
 export type ValinorSongChoice = (typeof VALINOR_SONGS)[number];

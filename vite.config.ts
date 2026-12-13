@@ -16,6 +16,7 @@ const sources = new Map([
   ['/__midgard_dev__/etude-op10-no3.mxl', ETUDE_MXL_PATH],
   ['/__midgard_dev__/valinor-etude.mxl', path.join(root, 'mxl-files', 'chopin-etude-op10-no3-midgard.mxl')],
   ['/__midgard_dev__/valinor-o-christmas-tree.mxl', path.join(root, 'mxl-files', 'o-christmas-tree-vince-guaraldi-purified.mxl')],
+  ['/__midgard_dev__/valinor-etude-torrent.mxl', path.join(root, 'mxl-files', 'etude-no-4-in-c-minor-torrent-op-10-frederic-chopin-purified.mxl')],
 ]);
 
 function midgardDevMxlPlugin(): Plugin {

@@ -14,6 +14,7 @@ import {
   durationFromMusicXml,
   durationFromNoteType,
   rAdd,
+  rCmp,
   rEq,
   rIsNegative,
   rMax,
@@ -468,14 +469,17 @@ export function findMeasureByNumber(
   return part.measures.find((m) => m.number === measureNumber) ?? null;
 }
 
-/** True when measure looks like a Type B anacrusis (implicit + shorter than stated meter). */
+/** Detect a short opening pickup, including exports without an implicit marker. */
 export function isTypeBAnacrusisCandidate(measure: MusicXmlMeasureIR): boolean {
-  if (!measure.implicit) return false;
-  const attrs = measure.attributes[0];
-  if (!attrs?.timeBeats || !attrs?.timeBeatType) return measure.implicit;
-  // Full bar length in whole notes = beats * (1/beat-type).
-  const full = R(attrs.timeBeats, attrs.timeBeatType);
-  return !rEq(measure.timelineEnd, full) && measure.timelineEnd.n > 0;
+  if (measure.timelineEnd.n <= 0) return false;
+  const meter = measure.attributes.find((attrs) =>
+    attrs.at.n === 0 && attrs.timeBeats && attrs.timeBeatType
+  );
+  if (!meter?.timeBeats || !meter.timeBeatType) return measure.implicit;
+
+  const full = R(meter.timeBeats, meter.timeBeatType);
+  const hasTimedPitch = measure.events.some((event) => !event.grace && event.pitch);
+  return rCmp(measure.timelineEnd, full) < 0 && (measure.implicit || hasTimedPitch);
 }
 
 export { ZERO };

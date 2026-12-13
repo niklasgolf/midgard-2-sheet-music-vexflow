@@ -59,6 +59,7 @@ export interface SongHeader {
   timeSignatureHint?: string;
   tempoMarking?: string;
   titleBlock?: SongTitleBlock;
+  valinorMeasuresPerColumn?: 3 | 4;
   dedication?: string;
   /**
    * Presentation layout: which measure numbers share each HTML row.

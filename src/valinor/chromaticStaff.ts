@@ -7,8 +7,15 @@ import { midiFromKey } from '../midgard/specialStaff/pitch';
 
 const PITCHES_PER_OCTAVE = 12;
 const F = 5;
-const BLUE_BAND_FILL = '#F0F0FF';
-const RED_BAND_FILL = '#FFEEEE';
+export const VALINOR_STAFF_PALETTES = [
+  { treble: '#E9E9FF', bass: '#FFE7E7', extension: '#FFF8E0' },
+  { treble: '#E1E3FF', bass: '#FFDDDE', extension: '#FFF3CC' },
+  { treble: '#D8DDFF', bass: '#FFD2D5', extension: '#FFEDB7' },
+  { treble: '#DADEF5', bass: '#F4D6D8', extension: '#F9EDCB' },
+  { treble: '#DCDEEA', bass: '#E9D9DA', extension: '#F4EDDD' },
+] as const;
+
+type StaffPalette = (typeof VALINOR_STAFF_PALETTES)[number];
 const STAFF_LINE_INK = '#000000';
 const LEDGER_END_PADDING = 7;
 const LEDGER_LINE_WIDTH = 2.4;
@@ -19,7 +26,8 @@ const BARLINE_WIDTH = 4;
 const BAND_EDGE_REACH_SEMITONES = 1;
 const LEDGER_LINES_BETWEEN_STAVES = 6;
 const COMPACT_LEDGER_LINES = 2;
-const BLUE_OCTAVES = [Math.floor(MIDI_F3 / PITCHES_PER_OCTAVE), Math.floor(MIDI_G4 / PITCHES_PER_OCTAVE)];
+const BASS_OCTAVE = Math.floor(MIDI_F3 / PITCHES_PER_OCTAVE);
+const TREBLE_OCTAVE = Math.floor(MIDI_G4 / PITCHES_PER_OCTAVE);
 
 interface StaffBands {
   anchorPitch: number;
@@ -62,7 +70,7 @@ function omitSparseOuterBands(bands: StaffBands, color: 'red' | 'blue'): void {
   const maxHeads = color === 'blue' ? 1 : SPARSE_BAND_MAX_HEADS;
   const clefOctave = Math.floor(bands.anchorPitch / PITCHES_PER_OCTAVE);
   const canOmit = (octave: number) =>
-    octave !== clefOctave && BLUE_OCTAVES.includes(octave) === (color === 'blue');
+    octave !== clefOctave && (octave === BASS_OCTAVE || octave === TREBLE_OCTAVE) === (color === 'blue');
   const first = bands.first;
   const last = bands.last;
   if (bands.first < bands.last && canOmit(bands.first)) {
@@ -145,7 +153,7 @@ function remapNote(note: StaveNote, bands: StaffBands): void {
   }
 }
 
-function paintBands(stave: Stave, bands: StaffBands): void {
+function paintBands(stave: Stave, bands: StaffBands, palette: StaffPalette): void {
   const context = stave.checkContext();
   context.save();
   const group = context.openGroup('valinor-chromatic-staff');
@@ -154,7 +162,10 @@ function paintBands(stave: Stave, bands: StaffBands): void {
   for (let octave = bands.first; octave <= bands.last; octave++) {
     const low = octave * PITCHES_PER_OCTAVE + F;
     const { x, y, w, h } = bandBounds(stave, bands, low);
-    context.setFillStyle(BLUE_OCTAVES.includes(octave) ? BLUE_BAND_FILL : RED_BAND_FILL);
+    const fill = octave === BASS_OCTAVE ? palette.bass
+      : octave === TREBLE_OCTAVE ? palette.treble
+      : palette.extension;
+    context.setFillStyle(fill);
     context.fillRect(x, y, w, h);
     context.setStrokeStyle(STAFF_LINE_INK);
     context.setLineWidth(0.65);
@@ -219,7 +230,7 @@ function replacePlainBarlines(
   }
 }
 
-export function createChromaticStaves() {
+export function createChromaticStaves(palette: StaffPalette) {
   const staffBands = new WeakMap<Stave, StaffBands>();
 
   function innerLineOffset(stave: Stave, treble: boolean): number {
@@ -243,7 +254,7 @@ export function createChromaticStaves() {
       for (const [measureIndex, staves] of score.staves.entries()) {
         staves.forEach((stave, index) => {
           const treble = index === 0;
-          const clefOctave = treble ? BLUE_OCTAVES[1] : BLUE_OCTAVES[0];
+          const clefOctave = treble ? TREBLE_OCTAVE : BASS_OCTAVE;
           const bands = {
             anchorPitch: treble ? MIDI_G4 : MIDI_F3,
             anchorLine: treble ? 3 : 1,
@@ -258,7 +269,7 @@ export function createChromaticStaves() {
           stave.setConfigForLines(stave.getConfigForLines().map(() => ({ visible: false })));
           const nativeDraw = stave.draw.bind(stave);
           stave.draw = () => {
-            paintBands(stave, bands);
+            paintBands(stave, bands, palette);
             nativeDraw();
           };
         });

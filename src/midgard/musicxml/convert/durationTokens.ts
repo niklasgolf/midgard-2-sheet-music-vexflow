@@ -6,6 +6,7 @@ import {
   R,
   applyDots,
   durationFromNoteType,
+  rCmp,
   rEq,
   rToString,
   type Rational,
@@ -28,6 +29,25 @@ function undottedToken(dur: Rational): string | null {
     if (rEq(row.dur, dur)) return row.token;
   }
   return null;
+}
+
+/** Preserve a single printable rest when possible, and split longer gaps exactly. */
+export function gapRestDurations(duration: Rational): Rational[] {
+  try {
+    easyScoreDurationToken(duration, null, 0);
+    return [duration];
+  } catch {
+    const pieces: Rational[] = [];
+    let remaining = duration;
+    for (const { dur } of BASE_DURATIONS) {
+      while (rCmp(remaining, dur) >= 0) {
+        pieces.push(dur);
+        remaining = R(remaining.n * dur.d - dur.n * remaining.d, remaining.d * dur.d);
+      }
+    }
+    if (remaining.n !== 0) throw new Error(`Cannot represent rest gap ${rToString(duration)}`);
+    return pieces;
+  }
 }
 
 /**

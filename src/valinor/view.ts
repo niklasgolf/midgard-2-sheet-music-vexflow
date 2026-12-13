@@ -11,14 +11,14 @@ import { colorValinorNoteheads, valinorNoteheadInkPadding, type NoteheadPalette 
 import { prepareStemTargets, readStemOverrides, saveStemOverride, updateStemOverride, type StemChoice, type StemOverride } from './stemOverrides';
 import type { SongRepository } from '../midgard/song/repository';
 import type { Song, SongTitleBlock } from '../midgard/song/types';
-import { createChromaticStaves } from './chromaticStaff';
+import { createChromaticStaves, VALINOR_STAFF_PALETTES } from './chromaticStaff';
 import { GraceNoteGroup, isStaveNote, Modifier, Publication, type EasyScoreComposition, type EasyScoreCompositionSpec } from '../midgard/engine';
 import { convertMusicXmlScoreToSong } from '../midgard/musicxml/convert';
 import { interpretMusicXml } from '../midgard/musicxml/interpret';
 import { loadMusicXmlText } from '../midgard/musicxml/mxl';
 
 const STAFF_SIZE_MM = 9;
-const MEASURES_PER_COLUMN = 4;
+type MeasuresPerColumn = NonNullable<Song['header']['valinorMeasuresPerColumn']>;
 
 function applyGracePlacements(score: EasyScoreComposition, placements: ReturnType<typeof resolveMidgardGraceOverrides>): void {
   if (!placements.size) return;
@@ -43,7 +43,15 @@ function applyGracePlacements(score: EasyScoreComposition, placements: ReturnTyp
   }
 }
 
-function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<string, StemOverride>, titleSpace: TitleSpaceBlocks, palette: NoteheadPalette) {
+function renderScore(
+  target: HTMLElement,
+  song: Song,
+  overrides: ReadonlyMap<string, StemOverride>,
+  titleSpace: TitleSpaceBlocks,
+  measuresPerColumn: MeasuresPerColumn,
+  palette: NoteheadPalette,
+  staffPalette: Parameters<typeof createChromaticStaves>[0]
+) {
   const composition = song.music.composition as EasyScoreCompositionSpec;
   const added = addedHeads(song);
   const octaveEdits = octaveRangeEdits(song);
@@ -70,7 +78,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
   const continuous = composition.continuous;
   const spans = continuous?.spans?.filter(({ from, to }) => !graceIds.has(from) && !graceIds.has(to));
   const arrivals = valinorTieArrivals(spans);
-  const chromatic = createChromaticStaves();
+  const chromatic = createChromaticStaves(staffPalette);
   const openingKey = composition.staves[0]?.measures[0]?.key ?? composition.staves[0]?.key ?? 'C';
   let stemTargets: ReturnType<typeof prepareStemTargets>;
   const publication = new Publication({
@@ -97,8 +105,8 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
       preferredTieSide: (staff) => staff === composition.staves[0]?.id ? 'above' : 'below',
       measureNumbers: false,
       repeatClefs: false,
-      measuresPerSystem: MEASURES_PER_COLUMN,
-      leadingMeasureSlots: titleSpace % MEASURES_PER_COLUMN,
+      measuresPerSystem: measuresPerColumn,
+      leadingMeasureSlots: titleSpace < measuresPerColumn ? titleSpace : 0,
       verticalSpacing: 'profile',
       inkBounds: chromatic.inkBounds,
       minimumStaffDistance: chromatic.minimumStaffDistance,
@@ -110,7 +118,7 @@ function renderScore(target: HTMLElement, song: Song, overrides: ReadonlyMap<str
     columnInkPadding: (element) => valinorNoteheadInkPadding(element, palette),
     rotatedColumns: {
       gutter: 4,
-      startInRightColumn: titleSpace === MEASURES_PER_COLUMN,
+      startInRightColumn: titleSpace >= measuresPerColumn,
       labelFirstMeasureEnd: true,
       tryEmergencyLayout: true,
       staffUnderlayClass: 'vf-valinor-chromatic-staff',
@@ -168,21 +176,30 @@ function makeTitleBlock(title: SongTitleBlock, compact: boolean): HTMLElement {
   return block;
 }
 
-async function loadTitleBlock(
-  repo: SongRepository, song: Song, recordId: string, defaults: SongTitleBlock
-): Promise<SongTitleBlock> {
+async function loadSongPresentation(
+  repo: SongRepository, song: Song, recordId: string, titleBlock: SongTitleBlock, measuresPerColumn: MeasuresPerColumn
+): Promise<void> {
+  song.header.titleBlock = titleBlock;
+  song.header.valinorMeasuresPerColumn = measuresPerColumn;
   try {
     const stored = await repo.get(recordId);
-    if (stored?.header.titleBlock) return stored.header.titleBlock;
-    if (stored) {
-      await repo.update({ ...stored, header: { ...stored.header, titleBlock: defaults } });
-    } else {
-      await repo.create({ ...song, header: { ...song.header, titleBlock: defaults } });
+    if (!stored) {
+      await repo.create(song);
+      return;
+    }
+    const savedCount = stored.header.valinorMeasuresPerColumn;
+    song.header.titleBlock = stored.header.titleBlock ?? titleBlock;
+    if (savedCount === 3 || savedCount === 4) song.header.valinorMeasuresPerColumn = savedCount;
+    if (!stored.header.titleBlock || savedCount !== song.header.valinorMeasuresPerColumn) {
+      await repo.update({ ...stored, header: {
+        ...stored.header,
+        titleBlock: song.header.titleBlock,
+        valinorMeasuresPerColumn: song.header.valinorMeasuresPerColumn,
+      } });
     }
   } catch (error) {
-    console.warn('[Valinor title block]', error);
+    console.warn('[Valinor song settings]', error);
   }
-  return defaults;
 }
 
 export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo: SongRepository): void {
@@ -196,6 +213,11 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
   const palette = view.querySelector<HTMLSelectElement>('.valinor-palette select')!;
   const worksheetButtons = [...view.querySelectorAll<HTMLButtonElement>('[data-worksheet-colors]')];
   let worksheetColors = false;
+  const staffColorButtons = [...view.querySelectorAll<HTMLButtonElement>('[data-staff-colors]')];
+  let staffColorLevel = 0;
+  const columnControl = view.querySelector<HTMLSelectElement>('.valinor-measures-per-column')!;
+  let layoutRecordId: string | undefined;
+  let layoutSave: Promise<void> | undefined;
   const print = view.querySelector<HTMLButtonElement>('.valinor-print')!;
   const titleSpaceControl = mountTitleSpaceControl({
     libraryRow: view.querySelector<HTMLElement>('.valinor-page-controls')!,
@@ -207,6 +229,15 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       updateEditor();
     },
   });
+  const rotationButtons = [...view.querySelectorAll<HTMLButtonElement>('[data-paper-rotation]')];
+  for (const button of rotationButtons) {
+    button.addEventListener('click', () => {
+      pages.classList.toggle('valinor-pages--rotated', button.dataset.paperRotation === 'on');
+      for (const choice of rotationButtons) {
+        choice.setAttribute('aria-pressed', String(choice === button));
+      }
+    });
+  }
   print.addEventListener('click', () => window.print());
   function renderPages(song: Song, overrides: ReadonlyMap<string, StemOverride>): void {
     const next = document.createElement('div');
@@ -214,7 +245,10 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       ? 'classic-colors'
       : palette.value as NoteheadPalette;
     const titleSpace = titleSpaceControl.getBlocks();
-    const arrivals = renderScore(next, song, overrides, titleSpace, noteheadPalette);
+    const arrivals = renderScore(
+      next, song, overrides, titleSpace, song.header.valinorMeasuresPerColumn ?? 4,
+      noteheadPalette, VALINOR_STAFF_PALETTES[staffColorLevel]
+    );
     print.disabled = !next.childElementCount;
     const sheets = [...next.children].map((svg, index) => {
       const sheet = document.createElement('div');
@@ -228,7 +262,10 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
         const { title, composer, tempoMarking, titleBlock } = song.header;
         sheet.append(makeTitleBlock(titleBlock ?? { title, composer, tempo: tempoMarking }, titleSpace === 1));
       }
-      return sheet;
+      const frame = document.createElement('div');
+      frame.className = 'valinor-sheet-frame';
+      frame.append(sheet);
+      return frame;
     });
     pages.replaceChildren(...sheets);
     colorValinorNoteheads(pages, song, noteheadPalette, arrivals, worksheetColors);
@@ -244,13 +281,36 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
   let saving = false;
   let displayedScore: { song: Song; overrides: Map<string, StemOverride> } | undefined;
 
-  function refreshNoteheadColors(): void {
+  function refreshScoreColors(): void {
     if (!displayedScore) return;
     renderPages(displayedScore.song, displayedScore.overrides);
     updateEditor();
   }
 
-  palette.addEventListener('change', refreshNoteheadColors);
+  columnControl.addEventListener('change', () => {
+    if (!displayedScore || !layoutRecordId || layoutSave) return;
+    const recordId = layoutRecordId;
+    const value = columnControl.value === '3' ? 3 : 4;
+    const { song } = displayedScore;
+    song.header.valinorMeasuresPerColumn = value;
+    columnControl.disabled = true;
+    layoutSave = (async () => {
+      try {
+        const stored = await repo.get(recordId);
+        if (!stored) throw new Error('Song record unavailable');
+        await repo.update({ ...stored, header: { ...stored.header, valinorMeasuresPerColumn: value } });
+      } catch (error) {
+        console.warn('[Valinor song settings]', error);
+        if (displayedScore?.song === song) status.textContent = 'Could not save measures per column.';
+      } finally {
+        layoutSave = undefined;
+        columnControl.disabled = !displayedScore;
+      }
+    })();
+    refreshScoreColors();
+  });
+
+  palette.addEventListener('change', refreshScoreColors);
   for (const button of worksheetButtons) {
     button.addEventListener('click', () => {
       const enabled = button.dataset.worksheetColors === 'on';
@@ -259,9 +319,20 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       for (const choice of worksheetButtons) {
         choice.setAttribute('aria-pressed', String(choice === button));
       }
-      refreshNoteheadColors();
+      refreshScoreColors();
     });
   }
+
+  staffColorButtons.forEach((button, index) => {
+    button.addEventListener('click', () => {
+      if (staffColorLevel === index) return;
+      staffColorLevel = index;
+      for (const choice of staffColorButtons) {
+        choice.setAttribute('aria-pressed', String(choice === button));
+      }
+      refreshScoreColors();
+    });
+  });
 
   function updateEditor(): void {
     edit.disabled = !active || saving;
@@ -377,8 +448,14 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
         song.header.playingVersionEdits = savedEtude?.header.playingVersionEdits ?? ETUDE_PLAYING_VERSION_EDITS;
         song = applyEtudeConfirmedFingerings(song);
       }
+      if (choice.key === 'etude-torrent') {
+        song.header.title = choice.title;
+        song.header.composer = choice.credit;
+      }
       const recordId = choice.key === 'etude' ? savedEtude?.header.id ?? scoreId : scoreId;
-      song.header.titleBlock = await loadTitleBlock(repo, song, recordId, choice.titleBlock);
+      while (layoutSave) await layoutSave;
+      if (id !== loadId) return;
+      await loadSongPresentation(repo, song, recordId, choice.titleBlock, choice.key === 'etude-torrent' ? 3 : 4);
       let overrides = new Map<string, StemOverride>();
       let storageAvailable = true;
       try {
@@ -390,6 +467,9 @@ export function mountValinorView(app: HTMLElement, savedEtude: Song | null, repo
       if (id !== loadId) return;
       renderPages(song, overrides);
       displayedScore = { song, overrides };
+      layoutRecordId = recordId;
+      columnControl.value = String(song.header.valinorMeasuresPerColumn);
+      columnControl.disabled = !!layoutSave;
       selectedSong = choice;
       for (const button of songButtons) {
         button.setAttribute('aria-pressed', String(button.dataset.songKey === choice.key));

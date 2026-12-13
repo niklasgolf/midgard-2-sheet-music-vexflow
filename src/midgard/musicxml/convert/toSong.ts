@@ -40,6 +40,7 @@ import type {
 import {
   easyScoreDurationToken,
   easyScoreGraphicalDurationToken,
+  gapRestDurations,
   spanTokenFromRational,
   timeSignatureToken,
 } from './durationTokens';
@@ -278,11 +279,16 @@ function insertGapRests(
   groups: TimedGroup[],
   fillTo: Rational,
   voice: string,
-  staff: number,
-  divisions: number
+  staff: number
 ): TimedGroup[] {
   const out: TimedGroup[] = [];
   let cursor = R(0, 1);
+  function fillGap(end: Rational): void {
+    for (const duration of gapRestDurations(rSubSafe(end, cursor))) {
+      out.push(makeRestGroup(cursor, duration));
+      cursor = rAdd(cursor, duration);
+    }
+  }
   for (const g of groups) {
     if (rCmp(g.onset, cursor) < 0) {
       throw new Error(
@@ -290,13 +296,13 @@ function insertGapRests(
       );
     }
     if (rCmp(g.onset, cursor) > 0) {
-      out.push(makeRestGroup(cursor, rSubSafe(g.onset, cursor), divisions));
+      fillGap(g.onset);
     }
     out.push(g);
     cursor = rAdd(g.onset, g.duration);
   }
   if (rCmp(fillTo, cursor) > 0) {
-    out.push(makeRestGroup(cursor, rSubSafe(fillTo, cursor), divisions));
+    fillGap(fillTo);
   } else if (rCmp(fillTo, cursor) < 0) {
     throw new Error(
       `Voice staff=${staff} voice=${voice} exceeds fill ${rToString(fillTo)} (ends ${rToString(cursor)})`
@@ -309,7 +315,7 @@ function rSubSafe(a: Rational, b: Rational): Rational {
   return R(a.n * b.d - b.n * a.d, a.d * b.d);
 }
 
-function makeRestGroup(onset: Rational, duration: Rational, _divisions: number): TimedGroup {
+function makeRestGroup(onset: Rational, duration: Rational): TimedGroup {
   return {
     onset,
     duration,
@@ -696,8 +702,7 @@ function buildMeasureForStaff(
       groups,
       fillDuration,
       voiceId,
-      staff,
-      events[0]?.divisions ?? 1
+      staff
     );
 
     const useTyped =

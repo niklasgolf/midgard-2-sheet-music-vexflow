@@ -1,3 +1,4 @@
+import { VALINOR_STAFF_PALETTES } from './valinor/chromaticStaff';
 import { VALINOR_SONGS } from './valinor/songCatalog';
 import { mountValinorView } from './valinor/view';
 /**
@@ -2371,6 +2372,12 @@ async function main(): Promise<void> {
               <option value="off">Black</option>
             </select>
           </label>
+          <div class="valinor-staff-colors" role="group" aria-labelledby="valinor-staff-colors-label">
+            <span id="valinor-staff-colors-label">Staff colors</span>
+            ${VALINOR_STAFF_PALETTES.map((_, index) =>
+              `<button type="button" data-staff-colors aria-pressed="${index === 0}">${index === 0 ? 'Default' : `Level ${index + 1}`}</button>`
+            ).join('')}
+          </div>
         </section>
         <section class="valinor-tool-section" aria-labelledby="valinor-edit-heading">
           <h2 id="valinor-edit-heading">Editing</h2>
@@ -2385,6 +2392,17 @@ async function main(): Promise<void> {
         </section>
         <section class="valinor-tool-section valinor-page-controls app-chrome" aria-labelledby="valinor-page-heading">
           <h2 id="valinor-page-heading">Page setup</h2>
+          <label>Measures per column
+            <select class="valinor-measures-per-column" disabled>
+              <option value="3">3</option>
+              <option value="4" selected>4</option>
+            </select>
+          </label>
+          <div class="valinor-paper-controls" role="group" aria-labelledby="valinor-paper-label">
+            <span id="valinor-paper-label">Temporarily turn paper 90 degrees</span>
+            <button type="button" data-paper-rotation="on" aria-pressed="false">On</button>
+            <button type="button" data-paper-rotation="off" aria-pressed="true">Off</button>
+          </div>
           <div class="valinor-worksheet-controls" role="group" aria-labelledby="valinor-worksheet-label">
             <span id="valinor-worksheet-label">Temporarily set lime notes to white</span>
             <button type="button" data-worksheet-colors="on" aria-pressed="false">On</button>
